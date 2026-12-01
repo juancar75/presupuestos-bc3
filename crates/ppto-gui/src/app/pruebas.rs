@@ -3644,3 +3644,62 @@ fn arrastrar_varias_partidas_y_lineas_del_descompuesto() {
     app.sel = Some(("C01".into(), "SR.M2".into()));
     pintar(&mut app);
 }
+
+/// Fichero soltado en las pruebas (el programa real lo recibe de la ventana).
+#[derive(Debug)]
+struct FicheroSoltado(std::path::PathBuf);
+
+impl egui::DroppedFile for FicheroSoltado {
+    fn path(&self) -> &std::path::Path {
+        &self.0
+    }
+    fn bytes(&self) -> Result<Vec<u8>, String> {
+        std::fs::read(&self.0).map_err(|e| e.to_string())
+    }
+}
+
+#[test]
+fn abrir_obra_bc3_o_ciego_soltando_el_fichero() {
+    use super::soltar::{Soltado, tipo_soltado};
+    use std::path::Path;
+    assert_eq!(tipo_soltado(Path::new("C:/obras/Torre.SQLITE")), Some(Soltado::Obra));
+    assert_eq!(tipo_soltado(Path::new("oferta.bc3")), Some(Soltado::Bc3));
+    assert_eq!(tipo_soltado(Path::new("ciego.xlsx")), Some(Soltado::Ciego));
+    assert_eq!(tipo_soltado(Path::new("plano.dwg")), None);
+    // Un BC3 soltado (sin cambios pendientes) se abre como obra nueva
+    let dir = std::env::temp_dir().join(format!("ppto-soltar-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let bc3 = dir.join("soltado.bc3");
+    let ex = ppto_bc3::exportar(&ppto_core::ejemplos::suelo_radiante(), &Default::default()).unwrap();
+    std::fs::write(&bc3, ex.bytes).unwrap();
+    let mut app = Aplicacion::sin_ventana();
+    app.nuevo_presupuesto();
+    app.cambios = false;
+    let ctx = Context::default();
+    let entrada = RawInput {
+        dropped_files: vec![std::sync::Arc::new(FicheroSoltado(bc3.clone()))],
+        ..Default::default()
+    };
+    let mut s = ctx.run_ui(entrada, |ui| {
+        let c = ui.ctx().clone();
+        app.recoger_soltados(&c);
+    });
+    s.textures_delta.clear();
+    assert!(app.p.conceptos.contains_key("SR.M2"));
+    // Con cambios sin guardar, antes pregunta (no se abre todavía)
+    app.cambios = true;
+    app.p.nombre = "cambiada".into();
+    let entrada = RawInput {
+        dropped_files: vec![std::sync::Arc::new(FicheroSoltado(bc3))],
+        ..Default::default()
+    };
+    let mut s = ctx.run_ui(entrada, |ui| {
+        let c = ui.ctx().clone();
+        app.recoger_soltados(&c);
+        app.ventana_soltado(&c);
+    });
+    s.textures_delta.clear();
+    assert!(app.soltado_pendiente.is_some());
+    assert_eq!(app.p.nombre, "cambiada");
+    let _ = std::fs::remove_dir_all(&dir);
+}
