@@ -50,7 +50,8 @@ fn reglas_que_protegen_el_presupuesto() {
     // Recurso en un capítulo, capítulo en una partida, recurso descompuesto
     assert!(err(p.anadir_linea("C01", "MO.OF1F", dec!(1))).contains("solo puede haber"));
     assert!(err(p.anadir_linea("SR.M2", "C01", dec!(1))).contains("no puede formar parte"));
-    assert!(err(p.anadir_linea("MO.OF1F", "SR.M2", dec!(1))).contains("no se descompone"));
+    // Un recurso con líneas pasa a compuesto, pero no si la línea lo hace circular
+    assert!(err(p.anadir_linea("MO.OF1F", "SR.M2", dec!(1))).contains("circular"));
     // Repetido, código duplicado o con caracteres reservados de BC3
     assert!(err(p.anadir_linea("C01", "SR.M2", dec!(1))).contains("ya está"));
     assert!(err(p.nueva_partida("C01", "SR.M2", "m2", "x")).contains("duplicado"));
@@ -537,7 +538,7 @@ fn cambiar_el_tipo_de_un_recurso_y_pegar_la_linea_en_otra_partida() {
     // Era subcontrata, no mano de obra
     p.fijar_naturaleza("R1", Naturaleza::Subcontrata).unwrap();
     assert_eq!(p.conceptos["R1"].naturaleza, Naturaleza::Subcontrata);
-    // Una partida no pasa a ser recurso, ni un recurso a porcentaje
+    // Una partida de capítulo no pasa a ser recurso, ni un recurso a porcentaje
     assert!(p.fijar_naturaleza("P1", Naturaleza::Material).is_err());
     assert!(p.fijar_naturaleza("R1", Naturaleza::Porcentaje).is_err());
     // Copiar la línea a la otra partida: misma cantidad, 2 × 30,00 = 60,00
@@ -681,4 +682,41 @@ fn sustituir_un_recurso_en_todas_las_partidas() {
     assert_eq!(p, antes);
     // Material por mano de obra sí (los dos son recursos)
     assert_eq!(p.sustituir("DET-B", "MO").unwrap(), 2);
+}
+
+#[test]
+fn material_compuesto_como_en_presto_y_cambio_de_naturaleza() {
+    let mut p = suelo_radiante();
+    let pem = p.valorar().unwrap().pem;
+    // Un material al que se le añaden líneas pasa a compuesto con su tipo
+    p.nuevo_recurso("MT.CLIP", "ud", "Grapa", Naturaleza::Material, dec!(0.10))
+        .unwrap();
+    p.anadir_linea("MT.PANEL", "MT.CLIP", dec!(4)).unwrap();
+    let c = p.concepto("MT.PANEL").unwrap();
+    assert_eq!(c.naturaleza, Naturaleza::Partida);
+    assert_eq!(c.clase, Some(Naturaleza::Material));
+    assert!(c.tarifa.is_none());
+    assert_eq!(p.naturaleza_vista("MT.PANEL"), Some(Naturaleza::Material));
+    // Su precio es ya la suma de su descompuesto (4 × 0,10)
+    let v = p.valorar().unwrap();
+    assert_eq!(v.precios["MT.PANEL"], dec!(0.40));
+    assert_ne!(v.pem, pem);
+    // Se le cambia el tipo sin perder el descompuesto
+    p.fijar_naturaleza("MT.PANEL", Naturaleza::Maquinaria).unwrap();
+    assert_eq!(p.concepto("MT.PANEL").unwrap().clase, Some(Naturaleza::Maquinaria));
+    assert_eq!(p.concepto("MT.PANEL").unwrap().descomposicion.len(), 1);
+    // Y deja de ser recurso
+    p.fijar_naturaleza("MT.PANEL", Naturaleza::Partida).unwrap();
+    assert_eq!(p.concepto("MT.PANEL").unwrap().clase, None);
+    // Recurso → partida de precio directo → recurso otra vez
+    p.fijar_naturaleza("MT.TUBO16", Naturaleza::Partida).unwrap();
+    let t = p.concepto("MT.TUBO16").unwrap();
+    assert_eq!(t.naturaleza, Naturaleza::Partida);
+    assert!(t.descomposicion.is_empty());
+    p.fijar_naturaleza("MT.TUBO16", Naturaleza::ManoObra).unwrap();
+    assert_eq!(p.concepto("MT.TUBO16").unwrap().naturaleza, Naturaleza::ManoObra);
+    // Una partida de capítulo no puede ser recurso; un capítulo no cambia
+    assert!(p.fijar_naturaleza("SR.M2", Naturaleza::Material).is_err());
+    assert!(p.fijar_naturaleza("C01", Naturaleza::Partida).is_err());
+    p.validar().unwrap();
 }

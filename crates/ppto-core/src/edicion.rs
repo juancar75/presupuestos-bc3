@@ -112,16 +112,29 @@ impl Presupuesto {
     /// Añade al final de `padre` una línea con un concepto ya existente.
     ///
     /// Reglas: en un capítulo solo cuelgan capítulos y partidas; en una partida
-    /// cualquier concepto salvo capítulos; los recursos básicos no se
-    /// descomponen; un mismo hijo no se repite en el mismo padre; no se
+    /// cualquier concepto salvo capítulos; un recurso al que se le añade una
+    /// línea pasa a ser compuesto ([`Self::convertir_en_compuesto`]); los
+    /// porcentajes no se descomponen; un mismo hijo no se repite en el mismo padre; no se
     /// permiten referencias circulares (una partida dentro de sí misma).
     pub fn anadir_linea(&mut self, padre: &str, hijo: &str, cantidad: Decimal) -> Result<(), ErrorMotor> {
         let p = self.concepto(padre)?;
         let h = self.concepto(hijo)?;
-        if p.naturaleza.es_basico() || p.naturaleza == Naturaleza::Porcentaje {
+        if p.naturaleza == Naturaleza::Porcentaje {
             return Err(ErrorMotor::ValorInvalido(format!(
-                "«{padre}» es un recurso básico: no se descompone"
+                "«{padre}» es un porcentaje: no se descompone"
             )));
+        }
+        if p.naturaleza.es_basico() {
+            // Como en Presto: un recurso al que se le añaden líneas pasa a ser
+            // compuesto (conserva su tipo; su precio será la suma de lo que lleve)
+            // Si la línea no se puede añadir (p. ej. circular), queda como estaba.
+            let antes = p.clone();
+            self.convertir_en_compuesto(padre)?;
+            let r = self.anadir_linea(padre, hijo, cantidad);
+            if r.is_err() {
+                self.conceptos.insert(padre.to_owned(), antes);
+            }
+            return r;
         }
         let en_capitulo = p.naturaleza == Naturaleza::Capitulo;
         if en_capitulo && !matches!(h.naturaleza, Naturaleza::Capitulo | Naturaleza::Partida) {
@@ -587,19 +600,83 @@ impl Presupuesto {
         Ok(())
     }
 
-    /// Cambia el tipo de un recurso básico (mano de obra, material,
-    /// maquinaria, subcontrata u otros). Es el mismo recurso en todas las
+    /// Cambia la naturaleza de un concepto. Es el mismo concepto en todas las
     /// partidas donde está, así que cambia en todas.
+    ///
+    /// - Recurso → otro tipo de recurso (mano de obra, material, maquinaria,
+    ///   subcontrata u otros).
+    /// - Compuesto → otro tipo de recurso (sigue con su descompuesto) o
+    ///   «partida» (deja de ser recurso).
+    /// - Subpartida (no cuelga de un capítulo) sin descompuesto → recurso;
+    ///   con descompuesto → compuesto de ese tipo. Las partidas de capítulo
+    ///   siguen siendo partidas.
+    /// - Recurso → partida: precio directo (pierde la tarifa).
+    ///
+    /// Capítulos y porcentajes no cambian.
     pub fn fijar_naturaleza(&mut self, codigo: &str, naturaleza: Naturaleza) -> Result<(), ErrorMotor> {
-        let c = self.concepto_mut(codigo)?;
-        if !c.naturaleza.es_basico() || !naturaleza.es_basico() {
+        let actual = self.concepto(codigo)?.naturaleza;
+        let valida = |n: Naturaleza| n.es_basico() || n == Naturaleza::Partida;
+        if !valida(actual) || !valida(naturaleza) {
             return Err(ErrorMotor::ValorInvalido(
-                "solo se cambia el tipo de los recursos (mano de obra, material, maquinaria, subcontrata u otros)"
+                "solo cambian de naturaleza las partidas y los recursos (mano de obra, material, maquinaria, \
+                 subcontrata u otros)"
                     .into(),
             ));
         }
-        c.naturaleza = naturaleza;
+        if actual == Naturaleza::Partida && naturaleza.es_basico() {
+            if self.padres(codigo).iter().any(|p| {
+                self.conceptos
+                    .get(p)
+                    .is_some_and(|x| x.naturaleza == Naturaleza::Capitulo)
+            }) {
+                return Err(ErrorMotor::ValorInvalido(format!(
+                    "«{codigo}» cuelga de un capítulo: allí solo puede haber partidas"
+                )));
+            }
+            if self.concepto(codigo)?.descomposicion.is_empty() {
+                let c = self.concepto_mut(codigo)?;
+                c.naturaleza = naturaleza;
+                c.clase = None;
+                c.excluida = false;
+                c.incluida = false;
+            } else {
+                self.concepto_mut(codigo)?.clase = Some(naturaleza);
+            }
+            return Ok(());
+        }
+        let c = self.concepto_mut(codigo)?;
+        if naturaleza == Naturaleza::Partida {
+            if actual.es_basico() {
+                // Precio directo: el precio neto se queda, la tarifa ya no aplica
+                c.tarifa = None;
+            }
+            c.naturaleza = Naturaleza::Partida;
+            c.clase = None;
+        } else {
+            c.naturaleza = naturaleza;
+        }
         Ok(())
+    }
+
+    /// Convierte un recurso en compuesto (precio auxiliar): pasa a calcularse
+    /// con su descompuesto y conserva su tipo ([`Concepto::clase`]). Hasta que
+    /// tenga líneas mantiene su precio como precio directo; la tarifa deja de
+    /// aplicar. Si ya es compuesto o partida, no hace nada.
+    pub fn convertir_en_compuesto(&mut self, codigo: &str) -> Result<(), ErrorMotor> {
+        let c = self.concepto_mut(codigo)?;
+        if !c.naturaleza.es_basico() {
+            return Ok(());
+        }
+        c.clase = Some(c.naturaleza);
+        c.naturaleza = Naturaleza::Partida;
+        c.tarifa = None;
+        Ok(())
+    }
+
+    /// Tipo con el que se ve un concepto: el de un compuesto es el del
+    /// recurso que representa.
+    pub fn naturaleza_vista(&self, codigo: &str) -> Option<Naturaleza> {
+        self.conceptos.get(codigo).map(|c| c.clase.unwrap_or(c.naturaleza))
     }
 
     /// Primer código libre de la forma `prefijo` + número (p. ej. «C03», «P0012»).

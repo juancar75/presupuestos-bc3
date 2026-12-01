@@ -60,6 +60,7 @@ const MIGRACIONES: &[&str] = &[
     include_str!("../migrations/0012_referencia_tarifa.sql"),
     include_str!("../migrations/0013_partida_excluida.sql"),
     include_str!("../migrations/0014_partida_incluida.sql"),
+    include_str!("../migrations/0015_compuesto_clase.sql"),
 ];
 
 pub struct Almacen {
@@ -289,7 +290,7 @@ impl Almacen {
 
         let mut conceptos = BTreeMap::new();
         let mut st = self.con.prepare(
-            "SELECT codigo, unidad, resumen, naturaleza, precio, texto, tarifa_fabricante, tarifa_pvp, tarifa_grupo, margen, venta_fija, origen, tarifa_referencia, excluida, incluida
+            "SELECT codigo, unidad, resumen, naturaleza, precio, texto, tarifa_fabricante, tarifa_pvp, tarifa_grupo, margen, venta_fija, origen, tarifa_referencia, excluida, incluida, clase
              FROM conceptos WHERE revision_id = ?1",
         )?;
         let filas = st.query_map([rev], |r| {
@@ -312,13 +313,14 @@ impl Almacen {
                     r.get::<_, Option<String>>(12)?,
                     r.get::<_, bool>(13)?,
                     r.get::<_, bool>(14)?,
+                    r.get::<_, Option<String>>(15)?,
                 ),
             ))
         })?;
         for f in filas {
             let (
                 (codigo, unidad, resumen, nat, precio, texto),
-                (fab, pvp, grupo, margen, venta_fija, origen, referencia, excluida, incluida),
+                (fab, pvp, grupo, margen, venta_fija, origen, referencia, excluida, incluida, clase),
             ) = f?;
             let tarifa = match (fab, pvp) {
                 (Some(fabricante), Some(pvp)) => Some(ppto_core::PrecioTarifa {
@@ -346,6 +348,7 @@ impl Almacen {
                     origen: origen.as_deref().and_then(|o| serde_json::from_str(o).ok()),
                     excluida,
                     incluida,
+                    clase: clase.as_deref().map(naturaleza_de).transpose()?,
                 },
             );
         }
@@ -525,8 +528,8 @@ fn escribir_contenido(tx: &Transaction, rev: i64, p: &Presupuesto) -> Resultado<
     {
         let mut st = tx.prepare(
             "INSERT INTO conceptos (revision_id, codigo, unidad, resumen, naturaleza, precio, texto,
-                tarifa_fabricante, tarifa_pvp, tarifa_grupo, margen, venta_fija, origen, tarifa_referencia, excluida, incluida)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)",
+                tarifa_fabricante, tarifa_pvp, tarifa_grupo, margen, venta_fija, origen, tarifa_referencia, excluida, incluida, clase)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)",
         )?;
         for c in p.conceptos.values() {
             st.execute(params![
@@ -545,7 +548,8 @@ fn escribir_contenido(tx: &Transaction, rev: i64, p: &Presupuesto) -> Resultado<
                 c.origen.as_ref().and_then(|o| serde_json::to_string(o).ok()),
                 c.tarifa.as_ref().and_then(|t| t.referencia.clone()),
                 c.excluida,
-                c.incluida
+                c.incluida,
+                c.clase.map(naturaleza_txt)
             ])?;
         }
     }
@@ -824,6 +828,11 @@ mod tests {
             documento: Some(r"\\servidor\obras\Torre\ofertas\schako OF-12.pdf".into()),
         };
         p.fijar_origen("MT.PANEL", Some(o.clone()), false).unwrap();
+        // Compuesto: material con descompuesto, conserva su tipo
+        p.nuevo_recurso("MT.AUX", "ud", "Kit", Naturaleza::Material, dec!(5))
+            .unwrap();
+        p.anadir_linea("MT.AUX", "MT.TUBO16", dec!(2)).unwrap();
+        assert_eq!(p.concepto("MT.AUX").unwrap().clase, Some(Naturaleza::Material));
         let r1 = a.guardar_revision(id, "R1", "j", &p).unwrap();
         let r2 = a.derivar_revision(r1, "R2", "j").unwrap();
         for r in [r1, r2] {

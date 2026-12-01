@@ -3532,3 +3532,44 @@ fn peticion_de_precios_por_proveedor_tipo_y_variantes() {
     assert!(app.p.conceptos["MT.PANEL"].origen.is_none());
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn entrar_en_un_material_descomponerlo_y_subir_por_la_ruta() {
+    let mut app = Aplicacion::sin_ventana();
+    app.sel = Some(("C01".into(), "SR.M2".into()));
+    app.pestana = Pestana::Partida;
+    pintar(&mut app);
+    // Doble clic en la línea del material: se abre como cualquier concepto
+    app.aplicar(vec![Accion::Seleccionar("SR.M2".into(), "MT.PANEL".into())]);
+    assert_eq!(app.sel, Some(("SR.M2".into(), "MT.PANEL".into())));
+    pintar(&mut app);
+    // Añadirle una línea lo convierte en compuesto de material (un solo deshacer)
+    app.aplicar(vec![Accion::NuevoRecurso {
+        codigo: "MT.CLIP".into(),
+        unidad: "ud".into(),
+        resumen: "Grapa".into(),
+        naturaleza: Naturaleza::Material,
+        precio: dec!(0.10),
+        en: "MT.PANEL".into(),
+        cantidad: dec!(4),
+    }]);
+    let c = &app.p.conceptos["MT.PANEL"];
+    assert_eq!(c.clase, Some(Naturaleza::Material));
+    assert_eq!(app.calc.precios["MT.PANEL"], dec!(0.40));
+    pintar(&mut app);
+    // Cambiar la naturaleza desde el desplegable
+    app.aplicar(vec![Accion::Naturaleza("MT.PANEL".into(), Naturaleza::Maquinaria)]);
+    assert_eq!(app.p.conceptos["MT.PANEL"].clase, Some(Naturaleza::Maquinaria));
+    // Subir: a la partida y luego al capítulo (pestaña Presupuesto)
+    app.aplicar(vec![Accion::Subir]);
+    assert_eq!(app.sel, Some(("C01".into(), "SR.M2".into())));
+    app.aplicar(vec![Accion::Subir]);
+    assert!(app.pestana == Pestana::Presupuesto);
+    assert_eq!(app.capitulo_activo.as_deref(), Some("C01"));
+    // Deshacer la naturaleza y el alta: vuelve a ser un material sin líneas
+    app.deshacer();
+    app.deshacer();
+    let c = &app.p.conceptos["MT.PANEL"];
+    assert_eq!((c.naturaleza, c.clase), (Naturaleza::Material, None));
+    assert!(c.descomposicion.is_empty());
+}

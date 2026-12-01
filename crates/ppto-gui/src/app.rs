@@ -77,6 +77,10 @@ enum Pestana {
 /// Cambios pedidos desde la interfaz; se aplican al final de cada fotograma.
 enum Accion {
     Seleccionar(String, String),
+    /// Subir un nivel desde la partida abierta (a la superior o al capítulo).
+    Subir,
+    /// Abrir un capítulo en la pestaña Presupuesto (desde la ruta).
+    IrCapitulo(String),
     Precio(String, Decimal),
     /// Origen del precio de un recurso (oferta y documento); `true`: poner
     /// el neto ofertado como precio.
@@ -1006,9 +1010,35 @@ impl Aplicacion {
                 .p
                 .conceptos
                 .get(h)
-                .is_some_and(|c| c.naturaleza == Naturaleza::Partida)
+                .is_some_and(|c| c.naturaleza == Naturaleza::Partida || c.naturaleza.es_basico())
         {
             acciones.push(Accion::Alta(TipoAlta::Linea { padre: h.clone() }));
+        }
+        // Alt+↑ (o Retroceso sin un campo de texto activo): subir un nivel;
+        // Alt+↓: entrar en la línea elegida del descompuesto
+        if self.pestana == Pestana::Partida && self.alta.is_none() {
+            let sin_foco = ui.ctx().memory(|m| m.focused().is_none());
+            let (subir, entrar) = ui.ctx().input_mut(|i| {
+                (
+                    i.consume_key(egui::Modifiers::ALT, egui::Key::ArrowUp)
+                        || (sin_foco && i.consume_key(egui::Modifiers::NONE, egui::Key::Backspace)),
+                    i.consume_key(egui::Modifiers::ALT, egui::Key::ArrowDown),
+                )
+            });
+            if subir {
+                acciones.push(Accion::Subir);
+            }
+            if entrar
+                && let Some((_, h)) = &self.sel
+                && let Some(x) = self.lineas_elegidas(h).into_iter().next()
+                && self
+                    .p
+                    .conceptos
+                    .get(&x)
+                    .is_some_and(|c| c.naturaleza != Naturaleza::Porcentaje)
+            {
+                acciones.push(Accion::Seleccionar(h.clone(), x));
+            }
         }
         egui::Panel::top("barra").show(ui, |ui| {
             ui.add_space(4.0);

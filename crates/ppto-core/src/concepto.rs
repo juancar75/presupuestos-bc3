@@ -30,7 +30,8 @@ pub enum Naturaleza {
 }
 
 impl Naturaleza {
-    /// Recursos básicos: tienen precio propio y no se descomponen.
+    /// Recursos básicos: tienen precio propio. Si se les añaden líneas pasan a
+    /// ser compuestos (ver [`Concepto::clase`]).
     pub fn es_basico(self) -> bool {
         matches!(
             self,
@@ -100,6 +101,12 @@ pub struct Concepto {
     /// partida, p. ej. una legalización de un expediente único).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub incluida: bool,
+    /// Compuesto (precio auxiliar, como en Presto): un recurso (material,
+    /// mano de obra, maquinaria…) que lleva otros dentro. Se guarda como
+    /// partida (su precio es la suma de su descompuesto) y esto dice qué
+    /// recurso es, para mostrarlo y para exportarlo al BC3 con su tipo.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clase: Option<Naturaleza>,
 }
 
 /// Procedencia del precio de un recurso: la oferta que lo justifica.
@@ -191,6 +198,7 @@ impl Concepto {
             excluida: false,
             incluida: false,
             origen: None,
+            clase: None,
         }
     }
 
@@ -214,6 +222,7 @@ impl Concepto {
             excluida: false,
             incluida: false,
             origen: None,
+            clase: None,
         }
     }
 
@@ -232,6 +241,7 @@ impl Concepto {
             excluida: false,
             incluida: false,
             origen: None,
+            clase: None,
         }
     }
 

@@ -182,6 +182,17 @@ impl Escritor {
                     subcontratas += 1;
                     ("3", Some(c.precio))
                 }
+                // Compuesto (recurso con descompuesto): con su tipo, como lo
+                // exporta Presto; su precio sale del descompuesto
+                Naturaleza::Partida if c.clase.is_some() => (
+                    match c.clase {
+                        Some(Naturaleza::ManoObra) => "1",
+                        Some(Naturaleza::Maquinaria) => "2",
+                        Some(Naturaleza::Material | Naturaleza::Subcontrata) => "3",
+                        _ => "0",
+                    },
+                    declarado.get(&c.codigo).copied(),
+                ),
                 _ => ("0", declarado.get(&c.codigo).copied()),
             };
             let unidad = self.texto(&c.unidad);

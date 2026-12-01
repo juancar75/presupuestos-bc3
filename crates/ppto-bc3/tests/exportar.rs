@@ -540,3 +540,31 @@ fn descuentos_visibles_cuadran_con_porcentajes_intermedios() {
     assert_eq!(r.pem().unwrap(), pem);
     assert!(!r.conceptos.keys().any(|k| k.starts_with("AJ.REDONDEO")));
 }
+
+/// Un material con descompuesto (precio auxiliar de Presto) sale con su
+/// tipo 3 y su ~D, y vuelve como el mismo compuesto de material.
+#[test]
+fn material_compuesto_ida_y_vuelta() {
+    let mut p = suelo_radiante();
+    p.nuevo_recurso("MT.CLIP", "ud", "Grapa", Naturaleza::Material, dec!(0.10))
+        .unwrap();
+    p.anadir_linea("MT.PANEL", "MT.CLIP", dec!(4)).unwrap();
+    p.anadir_linea("MT.PANEL", "MO.OF1F", dec!(0.02)).unwrap();
+    let ex = exportar(&p, &OpcionesExportacion::default()).unwrap();
+    let txt = String::from_utf8_lossy(&ex.bytes);
+    let c = txt.lines().find(|l| l.starts_with("~C|MT.PANEL|")).unwrap();
+    assert!(c.ends_with("|3|"), "{c}");
+    assert!(txt.contains("~D|MT.PANEL|"), "{txt}");
+    let q = ida_y_vuelta(&p);
+    let d = &q.conceptos["MT.PANEL"];
+    assert_eq!(d.naturaleza, Naturaleza::Partida);
+    assert_eq!(d.clase, Some(Naturaleza::Material));
+    // Y vuelve a salir igual
+    let ex2 = exportar(&q, &OpcionesExportacion::default()).unwrap();
+    let c2 = String::from_utf8_lossy(&ex2.bytes)
+        .lines()
+        .find(|l| l.starts_with("~C|MT.PANEL|"))
+        .unwrap()
+        .to_owned();
+    assert!(c2.ends_with("|3|"), "{c2}");
+}

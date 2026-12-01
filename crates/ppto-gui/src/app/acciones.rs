@@ -13,6 +13,8 @@ impl Aplicacion {
                     if !matches!(
                         a,
                         Accion::Seleccionar(..)
+                            | Accion::Subir
+                            | Accion::IrCapitulo(_)
                             | Accion::Navegar(_)
                             | Accion::SiguienteSinPrecio
                             | Accion::AnteriorSinPrecio
@@ -75,6 +77,29 @@ impl Aplicacion {
                         "{viejo} sustituido por {nuevo} en {n} conceptos. {viejo} queda en la obra sin usar."
                     ));
                 }),
+                Accion::Subir => {
+                    if let Some((padre, _)) = self.sel.clone() {
+                        let es_cap = self
+                            .p
+                            .conceptos
+                            .get(&padre)
+                            .is_some_and(|c| c.naturaleza == Naturaleza::Capitulo);
+                        if es_cap {
+                            self.capitulo_activo = Some(padre);
+                            self.pestana = Pestana::Presupuesto;
+                        } else if let Some(abuelo) = self.p.padres(&padre).into_iter().next() {
+                            self.arbol_sel.clear();
+                            self.sel = Some((abuelo, padre));
+                            self.avisos.clear();
+                        }
+                    }
+                    continue;
+                }
+                Accion::IrCapitulo(c) => {
+                    self.capitulo_activo = Some(c);
+                    self.pestana = Pestana::Presupuesto;
+                    continue;
+                }
                 Accion::Seleccionar(padre, hijo) => {
                     self.arbol_sel.clear();
                     self.capitulo_activo = Some(padre.clone());
