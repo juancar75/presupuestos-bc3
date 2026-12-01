@@ -78,7 +78,8 @@ impl Aplicacion {
             {
                 acciones.push(Accion::BuscarEnBase(hijo.clone()));
             }
-            if c.naturaleza == Naturaleza::Partida {
+            // Excluir o incluir es cosa de las partidas de capítulo
+            if c.naturaleza == Naturaleza::Partida && padre_es_capitulo {
                 let mut ex = c.excluida;
                 if ui
                     .checkbox(&mut ex, RichText::new("Excluida").strong())
@@ -111,20 +112,7 @@ impl Aplicacion {
                 ui.label(RichText::new(format!("{} de {} · {sin} sin precio", i + 1, orden.len())).weak());
             }
         });
-        ui.horizontal(|ui| {
-            if !padre_es_capitulo
-                && ui
-                    .button(format!("<< Volver a {padre}"))
-                    .on_hover_text("Subir al nivel anterior")
-                    .clicked()
-                && let Some(abuelo) = self.p.padres(&padre).into_iter().next()
-            {
-                acciones.push(Accion::Seleccionar(abuelo, padre.clone()));
-            }
-            let mut ruta = self.p.ruta(&padre);
-            ruta.push(hijo.clone());
-            ui.label(RichText::new(ruta.join("  >  ")).weak().small());
-        });
+        self.ruta_partida(ui, &padre, &hijo, acciones);
         ui.horizontal(|ui| {
             let r = ui
                 .add(egui::Label::new(RichText::new(&c.codigo).strong().size(16.0)).sense(egui::Sense::click()))
@@ -148,6 +136,21 @@ impl Aplicacion {
                 acciones.push(Accion::Resumen(c.codigo.clone(), resumen));
             }
         });
+        if !padre_es_capitulo && (c.naturaleza.es_basico() || c.naturaleza == Naturaleza::Partida) {
+            ui.horizontal(|ui| {
+                ui.label("Naturaleza:");
+                combo_naturaleza(ui, &c, ui.visuals().dark_mode, acciones);
+                if let Some(n) = c.clase {
+                    ui.label(
+                        RichText::new(format!(
+                            "Compuesto de {}: su precio es la suma de su descompuesto",
+                            nombre_naturaleza(n).to_lowercase()
+                        ))
+                        .weak(),
+                    );
+                }
+            });
+        }
         if let Some(l) = &linea_cap {
             ui.label(
                 RichText::new(format!(
@@ -209,12 +212,18 @@ impl Aplicacion {
                                 let r = ui
                                     .selectable_label(marcada, &h.codigo)
                                     .on_hover_text(
-                                        "Clic: elegir la línea · Mayús+clic: elegir un bloque · Ctrl+clic: añadir o quitar\n\
+                                        "Clic: elegir la línea · Doble clic: entrar en ella · Mayús+clic: elegir un bloque · \
+                                         Ctrl+clic: añadir o quitar\n\
                                          Ctrl+C copia las elegidas, Ctrl+V las pega en otra partida, Supr las quita\n\
                                          Botón derecho: más opciones",
                                     );
                                 if r.clicked() {
                                     clic = Some((l.hijo.clone(), ui.input(|i| i.modifiers)));
+                                }
+                                // Doble clic: entrar en la línea (también en un recurso,
+                                // para descomponerlo como en Presto)
+                                if r.double_clicked() && h.naturaleza != Naturaleza::Porcentaje {
+                                    acciones.push(Accion::Seleccionar(hijo.clone(), l.hijo.clone()));
                                 }
                                 r.context_menu(|ui| {
                                     if !marcada {
@@ -248,10 +257,15 @@ impl Aplicacion {
                                         ui.close();
                                     }
                                 });
-                                if h.naturaleza == Naturaleza::Partida
+                                if h.naturaleza != Naturaleza::Porcentaje
                                     && ui
                                         .small_button("→")
-                                        .on_hover_text("Entrar en la subpartida para ver o editar su descompuesto")
+                                        .on_hover_text(if h.naturaleza == Naturaleza::Partida {
+                                            "Entrar para ver o editar su descompuesto (doble clic, Alt+↓)"
+                                        } else {
+                                            "Entrar en el recurso (doble clic, Alt+↓): si se le añaden líneas pasa a \
+                                             ser compuesto, como en Presto"
+                                        })
                                         .clicked()
                                 {
                                     acciones.push(Accion::Seleccionar(hijo.clone(), l.hijo.clone()));
@@ -334,24 +348,8 @@ impl Aplicacion {
                                 None => campo_resumen(ui, acciones),
                             }
                             let oscuro = ui.visuals().dark_mode;
-                            if h.naturaleza.es_basico() {
-                                // El tipo se puede corregir después de crear el recurso
-                                let mut n = h.naturaleza;
-                                egui::ComboBox::from_id_salt(("tipo", &l.hijo))
-                                    .selected_text(
-                                        RichText::new(nombre_naturaleza(n)).color(color_naturaleza(n, oscuro)),
-                                    )
-                                    .width(110.0)
-                                    .show_ui(ui, |ui| {
-                                        for x in TIPOS_RECURSO {
-                                            ui.selectable_value(&mut n, x, nombre_naturaleza(x));
-                                        }
-                                    })
-                                    .response
-                                    .on_hover_text("Tipo del recurso. Si está en otras partidas, cambia en todas.");
-                                if n != h.naturaleza {
-                                    acciones.push(Accion::Naturaleza(h.codigo.clone(), n));
-                                }
+                            if h.naturaleza.es_basico() || h.naturaleza == Naturaleza::Partida {
+                                combo_naturaleza(ui, h, oscuro, acciones);
                             } else {
                                 ui.label(
                                     RichText::new(nombre_naturaleza(h.naturaleza))
@@ -505,8 +503,39 @@ impl Aplicacion {
                     }
                     self.boton_pegar_linea(ui, &hijo, acciones);
                 });
+            } else if c.naturaleza.es_basico() {
+                ui.horizontal(|ui| {
+                    ui.label("Precio del recurso:");
+                    if c.tarifa.is_some() {
+                        ui.label(eur(c.precio));
+                        ui.label(RichText::new("(de tarifa)").weak());
+                    } else if let Some(v) =
+                        self.edicion
+                            .decimal(ui, &format!("pr|{hijo}"), c.precio, dec.precio, ANCHO_NUM)
+                    {
+                        acciones.push(Accion::Precio(hijo.clone(), v));
+                    }
+                    ui.label(RichText::new(format!("€/{}", c.unidad)).weak());
+                });
+                ui.label(
+                    RichText::new(
+                        "Si le añade líneas pasa a ser compuesto (como un precio auxiliar de Presto): conserva su \
+                         tipo y su precio será la suma de lo que lleve dentro. Se deshace con Ctrl+Z.",
+                    )
+                    .weak(),
+                );
+                ui.horizontal(|ui| {
+                    if ui
+                        .button("+ Añadir línea…")
+                        .on_hover_text("Ctrl+L o Insert: lo convierte en compuesto")
+                        .clicked()
+                    {
+                        acciones.push(Accion::Alta(TipoAlta::Linea { padre: hijo.clone() }));
+                    }
+                    self.boton_pegar_linea(ui, &hijo, acciones);
+                });
             } else {
-                ui.label(RichText::new("Recurso básico sin descomposición.").weak());
+                ui.label(RichText::new("Este concepto no se descompone.").weak());
             }
             if c.naturaleza == Naturaleza::Partida {
                 // Soltar aquí un concepto arrastrado desde Bases de precios
@@ -1039,5 +1068,67 @@ impl Aplicacion {
                 });
             }
         }
+    }
+
+    /// Ruta de lo abierto (Obra › Capítulo › Partida › Compuesto): cada nivel
+    /// se abre con un clic; ⬆ sube uno (Alt+↑ o Retroceso).
+    fn ruta_partida(&self, ui: &mut Ui, padre: &str, hijo: &str, acciones: &mut Vec<Accion>) {
+        let mut ruta = self.p.ruta(padre);
+        ruta.push(hijo.to_owned());
+        ui.horizontal_wrapped(|ui| {
+            if ui
+                .small_button("⬆")
+                .on_hover_text("Subir un nivel (Alt+↑ o Retroceso). Alt+↓ entra en la línea elegida.")
+                .clicked()
+            {
+                acciones.push(Accion::Subir);
+            }
+            for (i, c) in ruta.iter().enumerate() {
+                if i > 0 {
+                    ui.label(RichText::new("›").weak());
+                }
+                let k = self.p.conceptos.get(c);
+                let resumen = k.map(|k| k.resumen.clone()).unwrap_or_default();
+                if i + 1 == ruta.len() {
+                    ui.label(RichText::new(c).strong()).on_hover_text(&resumen);
+                    continue;
+                }
+                if ui.link(RichText::new(c).small()).on_hover_text(&resumen).clicked() {
+                    if k.is_some_and(|k| k.naturaleza == Naturaleza::Capitulo) {
+                        acciones.push(Accion::IrCapitulo(c.clone()));
+                    } else if i > 0 {
+                        acciones.push(Accion::Seleccionar(ruta[i - 1].clone(), c.clone()));
+                    }
+                }
+            }
+        });
+    }
+}
+
+/// Desplegable de naturaleza de una línea o del concepto abierto: recursos
+/// (mano de obra, material…) y partida. Un compuesto se ve con su tipo.
+fn combo_naturaleza(ui: &mut Ui, c: &ppto_core::Concepto, oscuro: bool, acciones: &mut Vec<Accion>) {
+    let vista = c.clase.unwrap_or(c.naturaleza);
+    let mut n = vista;
+    let texto = if c.clase.is_some() {
+        format!("{} ▸", nombre_naturaleza(vista))
+    } else {
+        nombre_naturaleza(vista).to_owned()
+    };
+    egui::ComboBox::from_id_salt(("tipo", &c.codigo))
+        .selected_text(RichText::new(texto).color(color_naturaleza(vista, oscuro)))
+        .width(110.0)
+        .show_ui(ui, |ui| {
+            for x in TIPOS_RECURSO.into_iter().chain([Naturaleza::Partida]) {
+                ui.selectable_value(&mut n, x, nombre_naturaleza(x));
+            }
+        })
+        .response
+        .on_hover_text(
+            "Naturaleza. Si está en otras partidas, cambia en todas. Un compuesto (▸) conserva su \
+             descompuesto; una partida sin descompuesto pasa a recurso con su precio.",
+        );
+    if n != vista {
+        acciones.push(Accion::Naturaleza(c.codigo.clone(), n));
     }
 }

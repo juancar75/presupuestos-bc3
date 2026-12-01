@@ -549,15 +549,25 @@ impl Lector {
         for codigo in &self.orden {
             let c = &self.conceptos[codigo];
             let tiene_desc = self.desc.get(codigo).is_some_and(|v| !v.is_empty());
+            // Recurso con descompuesto (precio auxiliar de Presto): compuesto que
+            // conserva su tipo para volver a exportarlo igual
+            let mut clase = None;
             let naturaleza = if c.capitulo {
                 Naturaleza::Capitulo
             } else if c.codigo.contains(['%', '&']) {
                 es_pct.insert(codigo.clone());
                 Naturaleza::Porcentaje
             } else if tiene_desc {
-                if matches!(c.tipo.as_str(), "1" | "2" | "3") {
+                clase = match c.tipo.as_str() {
+                    "1" => Some(Naturaleza::ManoObra),
+                    "2" => Some(Naturaleza::Maquinaria),
+                    "3" if es_subcontrata(codigo, &c.resumen) => Some(Naturaleza::Subcontrata),
+                    "3" => Some(Naturaleza::Material),
+                    _ => None,
+                };
+                if let Some(n) = clase {
                     avisos.push(format!(
-                        "{codigo}: tipo {} con descomposición; se trata como precio descompuesto",
+                        "{codigo}: tipo {} con descomposición; se lee como compuesto ({n:?})",
                         c.tipo
                     ));
                 }
@@ -597,6 +607,7 @@ impl Lector {
                     excluida: false,
                     incluida: false,
                     origen: None,
+                    clase,
                 },
             );
         }

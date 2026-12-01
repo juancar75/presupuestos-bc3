@@ -185,6 +185,8 @@ fn pegar_sin_deshacer(
         None if nat != Naturaleza::Capitulo => {
             return Err(ErrorMotor::ValorInvalido(format!("«{destino}» no es un capítulo")));
         }
+        // Pegar líneas en un recurso lo convierte en compuesto (como en Presto)
+        Some(_) if nat.es_basico() => p.convertir_en_compuesto(destino)?,
         Some(_) if nat != Naturaleza::Partida => {
             return Err(ErrorMotor::ValorInvalido(format!("«{destino}» no es una partida")));
         }

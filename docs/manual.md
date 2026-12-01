@@ -136,7 +136,7 @@ Ejemplo sintético, 1 m de tubería:
 | Ctrl+B | Buscar la partida en las bases |
 | F1 | Este manual |
 
-**Varias líneas a la vez**: elige las líneas en el código (clic, Mayús+clic, Ctrl+clic) y con el botón derecho: copiar, **«Copiar a varias partidas…»** (lista con filtro y casillas), **«Guardar como kit…»** o quitar. Si al pegar una línea ya está en la partida, pregunta si sumar la cantidad o dejarla. Cada pegado se deshace de una vez. Las subpartidas se abren con **→**.
+**Varias líneas a la vez**: elige las líneas en el código (clic, Mayús+clic, Ctrl+clic) y con el botón derecho: copiar, **«Copiar a varias partidas…»** (lista con filtro y casillas), **«Guardar como kit…»** o quitar. Si al pegar una línea ya está en la partida, pregunta si sumar la cantidad o dejarla. Cada pegado se deshace de una vez.
 
 **Kits**: grupos de líneas que se repiten (por ejemplo «Toma de fancoil»). Se guardan en la biblioteca compartida con «Guardar como kit…». En el buscador («kit …») salen de dos formas:
 
@@ -144,6 +144,15 @@ Ejemplo sintético, 1 m de tubería:
 - **como subpartida**: se crea una vez por obra (KIT001…) y se reutiliza.
 
 En la ventana Biblioteca, sección «Kits», se ven sus líneas, precio y último cambio, y se borran.
+
+**Entrar, subir y compuestos (como en Presto)**:
+
+- **Doble clic** en el código de cualquier línea (o **→**, o **Alt+↓** con la línea elegida) entra en ella: una subpartida o también un recurso.
+- **Subir**: **⬆**, **Alt+↑** o **Retroceso** (sin estar escribiendo en un campo). Arriba se ve la **ruta** (Obra › Capítulo › Partida › Compuesto) y cada nivel se abre con un clic; un capítulo se abre en la pestaña Presupuesto.
+- **Compuesto (precio auxiliar)**: si a un material, mano de obra o maquinaria se le añaden líneas (Ctrl+L, buscador o pegar), pasa a ser compuesto. Conserva su tipo (en el desplegable sale con ▸) y su precio es la suma de lo que lleva. Se deshace con Ctrl+Z.
+- **Cambiar la naturaleza**: desplegable «Tipo» en cada línea y «Naturaleza» bajo el código de lo abierto: mano de obra, material, maquinaria, subcontrata, otros o partida. Cambia en todas las partidas donde esté. Un compuesto conserva su descompuesto; una subpartida sin descompuesto pasa a recurso con su precio; un recurso que pasa a partida queda con precio directo (sin tarifa). Las partidas de capítulo siguen siendo partidas.
+- **BC3**: un compuesto sale con su tipo (1, 2 o 3) y su descompuesto, igual que lo exporta Presto, y al importarlo vuelve como el mismo compuesto.
+- **Kit o compuesto**: el compuesto es de la obra; el kit se guarda en la biblioteca para otras obras («Guardar como kit…» sobre las líneas del compuesto).
 
 **Traer partidas de la base**: abre la ventana de bases (Ctrl+B), busca la partida y arrástrala al capítulo o a la partida de la obra: se copian el descompuesto, los recursos y los descuentos.
 
