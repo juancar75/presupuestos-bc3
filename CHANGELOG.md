@@ -5,6 +5,8 @@ versionado [semántico](https://semver.org/lang/es/).
 
 ## [Sin publicar]
 
+## [0.1.0-alpha.82] - 2026-12-01
+
 ### Añadido
 - **Arrastrar como en Presto**: pinchar y arrastrar líneas del descompuesto para reordenarlas o llevarlas a otra partida del árbol, y varias a la vez (elegidas con Mayús/Ctrl+clic); en el árbol, mover varias partidas elegidas de una vez. Un solo deshacer por arrastre.
 
