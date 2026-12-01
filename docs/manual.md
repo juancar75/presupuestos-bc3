@@ -130,6 +130,7 @@ Ejemplo sintético, 1 m de tubería:
 | Ctrl+D | Copiar el descompuesto de la partida anterior |
 | Ctrl+Mayús+↑ / ↓ | Partida anterior / siguiente sin precio |
 | Clic, Mayús+clic, Ctrl+clic | Elegir una línea, un bloque o líneas sueltas del descompuesto |
+| Pinchar y arrastrar | Mover la línea (o las elegidas) o la partida (o las elegidas en el árbol) |
 | Ctrl+C / Ctrl+V | Copiar las líneas elegidas y pegarlas en otra partida (también en otra ventana) |
 | Supr | Quitar las líneas elegidas |
 | Ctrl+Z / Ctrl+Y | Deshacer / rehacer |
@@ -137,6 +138,15 @@ Ejemplo sintético, 1 m de tubería:
 | F1 | Este manual |
 
 **Varias líneas a la vez**: elige las líneas en el código (clic, Mayús+clic, Ctrl+clic) y con el botón derecho: copiar, **«Copiar a varias partidas…»** (lista con filtro y casillas), **«Guardar como kit…»** o quitar. Si al pegar una línea ya está en la partida, pregunta si sumar la cantidad o dejarla. Cada pegado se deshace de una vez.
+
+**Arrastrar, como en Presto**: pinche en el código y, sin soltar el botón izquierdo, lleve la línea a otro sitio:
+
+- **dentro del descompuesto**: suéltela sobre otra línea y queda delante de ella; sobre «⤓» (la fila del precio), al final;
+- **a otra partida**: suéltela sobre esa partida en el árbol y queda al final de ella, con su cantidad;
+- **varias a la vez**: elíjalas antes con Mayús+clic o Ctrl+clic y arrastre una de ellas: se mueven todas, en su orden;
+- **partidas en el árbol**: igual, una o las elegidas con Mayús/Ctrl+clic, sobre otra partida (quedan delante), sobre un capítulo (al final) o en el espacio libre de abajo (nivel principal).
+
+Cada arrastre se deshace de una vez con Ctrl+Z. Ojo: un porcentaje (medios auxiliares…) se calcula sobre las líneas que tiene encima, así que si lo mueve cambia el precio.
 
 **Kits**: grupos de líneas que se repiten (por ejemplo «Toma de fancoil»). Se guardan en la biblioteca compartida con «Guardar como kit…». En el buscador («kit …») salen de dos formas:
 
