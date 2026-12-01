@@ -5,6 +5,8 @@ versionado [semántico](https://semver.org/lang/es/).
 
 ## [Sin publicar]
 
+## [0.1.0-alpha.81] - 2026-12-01
+
 ### Añadido
 - **Compuestos como en Presto**: un recurso (material, mano de obra, maquinaria…) al que se le añaden líneas pasa a ser compuesto; conserva su tipo y su precio es la suma de su descompuesto. En el BC3 sale con su tipo y su ~D y vuelve igual al importarlo (antes se importaba como partida).
 - **Entrar en cualquier línea** con doble clic, **→** o Alt+↓, y **subir** con ⬆, Alt+↑ o Retroceso; **ruta** clicable Obra › Capítulo › Partida › Compuesto.
