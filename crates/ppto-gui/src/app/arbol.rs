@@ -4,6 +4,31 @@
 use super::*;
 
 impl Aplicacion {
+    /// Mover lo arrastrado en el árbol: si la partida arrastrada está entre las
+    /// elegidas (Mayús/Ctrl+clic), se mueven todas, en el orden del árbol y de
+    /// una vez.
+    pub(super) fn mover_arrastre(&self, a: &Arrastre, destino: &str, antes: Option<&str>) -> Option<Accion> {
+        let par = (a.origen.clone(), a.hijo.clone());
+        let grupo: Vec<(String, String)> = if self.arbol_sel.len() > 1 && self.arbol_sel.contains(&par) {
+            self.orden_partidas()
+                .into_iter()
+                .filter(|x| self.arbol_sel.contains(x))
+                .collect()
+        } else {
+            vec![par]
+        };
+        let v: Vec<Accion> = grupo
+            .into_iter()
+            .filter(|(_, h)| h != destino && Some(h.as_str()) != antes)
+            .map(|(o, h)| Accion::Trasladar(o, h, destino.to_owned(), antes.map(str::to_owned)))
+            .collect();
+        match v.len() {
+            0 => None,
+            1 => v.into_iter().next(),
+            n => Some(Accion::Lote(format!("mover {n} partidas a {destino}"), v)),
+        }
+    }
+
     /// F5 (como en Presto): abrir renglón encima de lo que señala el ratón;
     /// si no señala nada, encima de la partida elegida.
     pub(super) fn tecla_f5(&self, ctx: &egui::Context, acciones: &mut Vec<Accion>) {
@@ -180,8 +205,10 @@ impl Aplicacion {
                 let alto = ui.available_height().max(60.0);
                 let libre = ui.allocate_response(egui::vec2(ui.available_width(), alto), egui::Sense::click());
                 libre.context_menu(|ui| menu_raiz(ui, acciones));
-                if let Some(a) = libre.dnd_release_payload::<Arrastre>() {
-                    acciones.push(Accion::Trasladar(a.origen.clone(), a.hijo.clone(), raiz.clone(), None));
+                if let Some(a) = libre.dnd_release_payload::<Arrastre>()
+                    && let Some(x) = self.mover_arrastre(&a, &raiz, None)
+                {
+                    acciones.push(x);
                 } else if libre.dnd_hover_payload::<Arrastre>().is_some() {
                     ui.painter().hline(
                         libre.rect.x_range(),
@@ -315,12 +342,9 @@ impl Aplicacion {
                         .and_then(|b| b.response.dnd_release_payload::<Arrastre>())
                 });
                 if let Some(a) = soltado.filter(|a| a.hijo != l.hijo) {
-                    acciones.push(Accion::Trasladar(
-                        a.origen.clone(),
-                        a.hijo.clone(),
-                        l.hijo.clone(),
-                        None,
-                    ));
+                    if let Some(x) = self.mover_arrastre(&a, &l.hijo, None) {
+                        acciones.push(x);
+                    }
                 } else if cab.dnd_hover_payload::<Arrastre>().is_some_and(|a| a.hijo != l.hijo) {
                     ui.painter().rect_stroke(
                         cab.rect,
@@ -445,14 +469,28 @@ impl Aplicacion {
                 }
                 // Soltar otra partida encima: se coloca delante de esta
                 if let Some(a) = r.dnd_release_payload::<Arrastre>() {
-                    if a.hijo != l.hijo {
-                        acciones.push(Accion::Trasladar(
-                            a.origen.clone(),
-                            a.hijo.clone(),
-                            capitulo.to_owned(),
-                            Some(l.hijo.clone()),
-                        ));
+                    if a.hijo != l.hijo
+                        && let Some(x) = self.mover_arrastre(&a, capitulo, Some(&l.hijo))
+                    {
+                        acciones.push(x);
                     }
+                } else if let Some(a) = r.dnd_release_payload::<ArrastreLineas>() {
+                    // Líneas del descompuesto soltadas sobre otra partida: a su final
+                    if a.origen != l.hijo
+                        && let Some(x) = trasladar_lineas(&a.origen, &a.lineas, &l.hijo, None)
+                    {
+                        acciones.push(x);
+                    }
+                } else if r
+                    .dnd_hover_payload::<ArrastreLineas>()
+                    .is_some_and(|a| a.origen != l.hijo)
+                {
+                    ui.painter().rect_stroke(
+                        r.rect,
+                        2.0,
+                        egui::Stroke::new(2.0, Color32::from_rgb(90, 150, 230)),
+                        egui::StrokeKind::Outside,
+                    );
                 } else if r.dnd_hover_payload::<Arrastre>().is_some_and(|a| a.hijo != l.hijo) {
                     let y = r.rect.top() - 2.0;
                     ui.painter().hline(
