@@ -5,10 +5,10 @@ versionado [semántico](https://semver.org/lang/es/).
 
 ## [Sin publicar]
 
-## [0.1.0-alpha.81] - 2026-12-01
-
 ### Añadido
 - **Arrastrar como en Presto**: pinchar y arrastrar líneas del descompuesto para reordenarlas o llevarlas a otra partida del árbol, y varias a la vez (elegidas con Mayús/Ctrl+clic); en el árbol, mover varias partidas elegidas de una vez. Un solo deshacer por arrastre.
+
+## [0.1.0-alpha.81] - 2026-12-01
 
 ### Añadido
 - **Compuestos como en Presto**: un recurso (material, mano de obra, maquinaria…) al que se le añaden líneas pasa a ser compuesto; conserva su tipo y su precio es la suma de su descompuesto. En el BC3 sale con su tipo y su ~D y vuelve igual al importarlo (antes se importaba como partida).
