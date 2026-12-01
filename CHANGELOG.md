@@ -5,6 +5,8 @@ versionado [semántico](https://semver.org/lang/es/).
 
 ## [Sin publicar]
 
+## [0.1.0-alpha.83] - 2026-12-01
+
 ### Añadido
 - **Abrir soltando el fichero en la ventana**, como en Presto: una obra `.sqlite`, un `.bc3` (obra nueva) o el Excel de un ciego. Si hay cambios sin guardar, pregunta antes.
 
