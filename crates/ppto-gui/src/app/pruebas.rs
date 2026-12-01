@@ -3573,3 +3573,74 @@ fn entrar_en_un_material_descomponerlo_y_subir_por_la_ruta() {
     assert_eq!((c.naturaleza, c.clase), (Naturaleza::Material, None));
     assert!(c.descomposicion.is_empty());
 }
+
+#[test]
+fn arrastrar_varias_partidas_y_lineas_del_descompuesto() {
+    let mut app = Aplicacion::sin_ventana();
+    let pem = app.calc.pem;
+    app.aplicar(vec![Accion::NuevoCapitulo {
+        padre: "OBRA".into(),
+        codigo: "C02".into(),
+        resumen: "Destino".into(),
+    }]);
+    // Árbol: dos partidas elegidas; arrastrar una mueve las dos, en orden
+    app.aplicar(vec![Accion::Seleccionar("C01".into(), "SR.M2".into())]);
+    app.aplicar(vec![Accion::ElegirArbol("C01".into(), "SR.COL8".into(), true)]);
+    let a = Arrastre {
+        origen: "C01".into(),
+        hijo: "SR.COL8".into(),
+    };
+    let x = app.mover_arrastre(&a, "C02", None).unwrap();
+    let n = app.historial.deshacer.len();
+    app.aplicar(vec![x]);
+    let orden: Vec<_> = app.p.conceptos["C02"]
+        .descomposicion
+        .iter()
+        .map(|l| l.hijo.clone())
+        .collect();
+    assert_eq!(orden, ["SR.M2", "SR.COL8"]);
+    assert_eq!(app.calc.pem, pem);
+    assert_eq!(app.historial.deshacer.len(), n + 1);
+    app.deshacer();
+    // Descompuesto: la 2.ª y la 3.ª línea, delante de la primera (el % sigue
+    // al final, así que el precio no cambia)
+    let antes: Vec<String> = app.p.conceptos["SR.M2"]
+        .descomposicion
+        .iter()
+        .map(|l| l.hijo.clone())
+        .collect();
+    let movidas = vec![antes[1].clone(), antes[2].clone()];
+    let x = trasladar_lineas("SR.M2", &movidas, "SR.M2", Some(&antes[0])).unwrap();
+    app.aplicar(vec![x]);
+    let ahora: Vec<String> = app.p.conceptos["SR.M2"]
+        .descomposicion
+        .iter()
+        .map(|l| l.hijo.clone())
+        .collect();
+    assert_eq!(&ahora[..2], &movidas[..]);
+    assert_eq!(&ahora[2], &antes[0]);
+    assert_eq!(app.calc.pem, pem);
+    // Soltar en otra partida (del árbol): al final de ella; un solo deshacer
+    app.deshacer();
+    let x = trasladar_lineas("SR.M2", &movidas[..1], "SR.COL8", None).unwrap();
+    app.aplicar(vec![x]);
+    assert_eq!(
+        app.p.conceptos["SR.COL8"]
+            .descomposicion
+            .last()
+            .map(|l| l.hijo.as_str()),
+        Some(movidas[0].as_str())
+    );
+    app.deshacer();
+    assert_eq!(
+        app.p.conceptos["SR.M2"]
+            .descomposicion
+            .iter()
+            .map(|l| l.hijo.clone())
+            .collect::<Vec<_>>(),
+        antes
+    );
+    // Pintar con un arrastre en curso no falla
+    app.sel = Some(("C01".into(), "SR.M2".into()));
+    pintar(&mut app);
+}

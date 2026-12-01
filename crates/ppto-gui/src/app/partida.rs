@@ -195,6 +195,7 @@ impl Aplicacion {
                 let mut menu: Option<u8> = None;
                 let con_tarifa = self.fabricantes_con_tarifa();
                 let mut abrir: Option<(String, Option<String>)> = None;
+                let mut soltar: Option<(ArrastreLineas, Option<String>)> = None;
                 egui::Grid::new("descompuesto")
                     .striped(true)
                     .num_columns(8)
@@ -210,13 +211,47 @@ impl Aplicacion {
                             let marcada = elegidas.contains(&l.hijo);
                             ui.horizontal(|ui| {
                                 let r = ui
-                                    .selectable_label(marcada, &h.codigo)
+                                    .add(
+                                        egui::Button::selectable(marcada, &h.codigo)
+                                            .sense(egui::Sense::click_and_drag()),
+                                    )
                                     .on_hover_text(
                                         "Clic: elegir la línea · Doble clic: entrar en ella · Mayús+clic: elegir un bloque · \
                                          Ctrl+clic: añadir o quitar\n\
+                                         Arrastrar: mover la línea (o las elegidas) a otro sitio o a otra partida del árbol\n\
                                          Ctrl+C copia las elegidas, Ctrl+V las pega en otra partida, Supr las quita\n\
                                          Botón derecho: más opciones",
                                     );
+                                // Arrastrar: la línea, o todas las elegidas si es una de ellas
+                                let movidas: Vec<String> = if marcada {
+                                    lineas
+                                        .iter()
+                                        .map(|x| x.hijo.clone())
+                                        .filter(|x| elegidas.contains(x))
+                                        .collect()
+                                } else {
+                                    vec![l.hijo.clone()]
+                                };
+                                r.dnd_set_drag_payload(ArrastreLineas {
+                                    origen: hijo.clone(),
+                                    lineas: movidas,
+                                });
+                                if r.dragged() {
+                                    ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+                                }
+                                // Soltar encima: delante de esta línea
+                                if let Some(a) = r.dnd_release_payload::<ArrastreLineas>() {
+                                    soltar = Some(((*a).clone(), Some(l.hijo.clone())));
+                                } else if r
+                                    .dnd_hover_payload::<ArrastreLineas>()
+                                    .is_some_and(|a| !a.lineas.contains(&l.hijo))
+                                {
+                                    ui.painter().hline(
+                                        r.rect.x_range(),
+                                        r.rect.top() - 2.0,
+                                        egui::Stroke::new(2.0, Color32::from_rgb(90, 150, 230)),
+                                    );
+                                }
                                 if r.clicked() {
                                     clic = Some((l.hijo.clone(), ui.input(|i| i.modifiers)));
                                 }
@@ -423,7 +458,18 @@ impl Aplicacion {
                             }
                             ui.end_row();
                         }
-                        for _ in 0..5 {
+                        // Soltar en la fila final: al final del descompuesto
+                        let fin = ui.label(RichText::new("  ⤓").weak()).on_hover_text("Suelte aquí para llevarlas al final");
+                        if let Some(a) = fin.dnd_release_payload::<ArrastreLineas>() {
+                            soltar = Some(((*a).clone(), None));
+                        } else if fin.dnd_hover_payload::<ArrastreLineas>().is_some() {
+                            ui.painter().hline(
+                                fin.rect.x_range(),
+                                fin.rect.top() - 2.0,
+                                egui::Stroke::new(2.0, Color32::from_rgb(90, 150, 230)),
+                            );
+                        }
+                        for _ in 0..4 {
                             ui.label("");
                         }
                         ui.label(RichText::new("Precio").strong());
@@ -434,6 +480,11 @@ impl Aplicacion {
                     });
                 if let Some((f, r)) = abrir {
                     self.abrir_tarifa(f, r);
+                }
+                if let Some((a, antes)) = soltar
+                    && let Some(x) = trasladar_lineas(&a.origen, &a.lineas, &hijo, antes.as_deref())
+                {
+                    acciones.push(x);
                 }
                 if let Some((x, m)) = clic {
                     self.clic_linea(&hijo, &x, m);

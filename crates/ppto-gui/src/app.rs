@@ -1149,6 +1149,35 @@ struct Arrastre {
     hijo: String,
 }
 
+/// Líneas del descompuesto que se arrastran (una o las elegidas), en su orden.
+#[derive(Clone)]
+struct ArrastreLineas {
+    origen: String,
+    lineas: Vec<String>,
+}
+
+/// Traslados de `lineas` de `origen` a `destino` (delante de `antes`, o al
+/// final), en su orden y de una vez (un solo deshacer si son varias).
+fn trasladar_lineas(origen: &str, lineas: &[String], destino: &str, antes: Option<&str>) -> Option<Accion> {
+    let v: Vec<Accion> = lineas
+        .iter()
+        .filter(|x| Some(x.as_str()) != antes && x.as_str() != destino)
+        .map(|x| {
+            Accion::Trasladar(
+                origen.to_owned(),
+                x.clone(),
+                destino.to_owned(),
+                antes.map(str::to_owned),
+            )
+        })
+        .collect();
+    match v.len() {
+        0 => None,
+        1 => v.into_iter().next(),
+        n => Some(Accion::Lote(format!("mover {n} líneas a {destino}"), v)),
+    }
+}
+
 /// Opciones comunes a cualquier línea del árbol.
 fn menu_linea(ui: &mut Ui, padre: &str, hijo: &str, es_capitulo: bool, acciones: &mut Vec<Accion>) {
     if !es_capitulo {
