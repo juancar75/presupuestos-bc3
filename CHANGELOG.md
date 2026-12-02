@@ -5,6 +5,8 @@ versionado [semántico](https://semver.org/lang/es/).
 
 ## [Sin publicar]
 
+## [0.1.0-alpha.85] - 2026-12-02
+
 ### Añadido
 - **Búsqueda por significado** en la memoria de obras anteriores, en local y sin enviar nada fuera: con el modelo *potion-multilingual-128M* (MIT), que se descarga una vez desde el panel, encuentra partidas que dicen lo mismo con otras palabras y lo marca con su %. Nuevo crate `ppto-semantica` (tokenizers y safetensors, Apache-2.0). Los vectores de la biblioteca se guardan en caché. `buscar_biblioteca` (MCP) también lo usa.
 
