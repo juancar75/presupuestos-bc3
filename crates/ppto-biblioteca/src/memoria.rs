@@ -15,12 +15,17 @@
 //!   difieren (otro DN, otra potencia…) la propuesta baja a dudosa y lo dice.
 //! - **Lo aprendido**: la partida que el técnico eligió antes para ese mismo
 //!   texto sale primero (★).
+//! - **Por significado** ([`Significado`], si está el modelo): «llave de
+//!   bola» encuentra «válvula de esfera» aunque no compartan palabras.
 
 use crate::{Biblioteca, Origen, VersionPartida, anio, hoy, plano};
 use ppto_core::Naturaleza;
 use ppto_core::caracteristicas::caracteristicas;
 use ppto_core::emparejar::{self, DUDOSO, Nivel, SEGURO, puntuar, rasgos};
+use ppto_semantica::{Cache, Modelo, coseno, huella};
 use rust_decimal::Decimal;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 /// Nombre con el que se recuerdan las parejas de la memoria (equivalencias).
 pub const BASE_MEMORIA: &str = "biblioteca";
@@ -51,6 +56,8 @@ pub struct Sugerencia {
     pub minimo: Decimal,
     pub maximo: Decimal,
     pub versiones: usize,
+    /// Parecido por significado (coseno en %), si se buscó con el modelo.
+    pub significado: Option<u32>,
 }
 
 impl Sugerencia {
@@ -71,6 +78,9 @@ impl Sugerencia {
         if self.por_codigo {
             v.push("mismo código o referencia".to_owned());
         }
+        if let Some(s) = self.significado.filter(|s| *s >= 50) {
+            v.push(format!("parecida por significado ({s} %)"));
+        }
         if !self.coinciden.is_empty() {
             v.push(format!("coincide: {}", self.coinciden.join(", ")));
         }
@@ -87,6 +97,77 @@ impl Sugerencia {
             ));
         }
         v.join(" · ")
+    }
+}
+
+/// Texto de una partida para calcular su vector (resumen y comienzo del
+/// texto largo).
+fn texto_partida(resumen: &str, texto: &str) -> String {
+    let t: String = texto.chars().take(600).collect();
+    if t.trim().is_empty() {
+        resumen.to_owned()
+    } else {
+        format!("{resumen}. {t}")
+    }
+}
+
+/// Fichero de vectores de la biblioteca (junto a ella).
+pub fn ruta_vectores(ruta_biblioteca: &Path) -> PathBuf {
+    ruta_biblioteca.with_extension("vectores")
+}
+
+/// Modelo de significado con los vectores de la biblioteca ya calculados.
+#[derive(Debug, Clone)]
+pub struct Significado {
+    pub modelo: Arc<Modelo>,
+    cache: Cache,
+}
+
+impl Significado {
+    /// Prepara los vectores de las partidas de `b`: lee los guardados en
+    /// `ruta_cache`, calcula los que falten y, si hubo nuevos, la guarda.
+    pub fn preparar(modelo: Arc<Modelo>, b: &Biblioteca, ruta_cache: Option<&Path>) -> Self {
+        let dim = modelo.dim();
+        let mut cache = ruta_cache
+            .and_then(|r| std::fs::read(r).ok())
+            .map(|x| Cache::de_bytes(&x, dim))
+            .unwrap_or(Cache {
+                dim,
+                ..Default::default()
+            });
+        let mut vivas = std::collections::HashSet::new();
+        let mut nuevas = 0usize;
+        for versiones in b.partidas.values() {
+            let Some(u) = versiones.last() else { continue };
+            let t = texto_partida(&u.resumen, u.texto.as_deref().unwrap_or(""));
+            let h = huella(&t);
+            vivas.insert(h);
+            if let std::collections::hash_map::Entry::Vacant(e) = cache.v.entry(h) {
+                e.insert(modelo.vector(&t));
+                nuevas += 1;
+            }
+        }
+        let antes = cache.v.len();
+        cache.v.retain(|h, _| vivas.contains(h));
+        if let Some(r) = ruta_cache
+            && (nuevas > 0 || cache.v.len() != antes)
+        {
+            let _ = std::fs::write(r, cache.a_bytes());
+        }
+        Self { modelo, cache }
+    }
+
+    /// Vector de un texto (de la caché si ya estaba).
+    fn vector(&self, t: &str) -> std::borrow::Cow<'_, [f32]> {
+        match self.cache.v.get(&huella(t)) {
+            Some(v) => std::borrow::Cow::Borrowed(v),
+            None => std::borrow::Cow::Owned(self.modelo.vector(t)),
+        }
+    }
+
+    /// Vectores calculados.
+    pub fn partidas(&self) -> usize {
+        self.cache.v.len()
     }
 }
 
@@ -121,6 +202,19 @@ impl Biblioteca {
     /// Las partidas guardadas más parecidas a una partida (resumen, texto y
     /// unidad), de más a menos, hasta `limite`.
     pub fn memoria(&self, resumen: &str, texto: &str, unidad: &str, limite: usize) -> Vec<Sugerencia> {
+        self.memoria_con(resumen, texto, unidad, limite, None)
+    }
+
+    /// Como [`Biblioteca::memoria`] y, con `sig`, también por significado.
+    pub fn memoria_con(
+        &self,
+        resumen: &str,
+        texto: &str,
+        unidad: &str,
+        limite: usize,
+        sig: Option<&Significado>,
+    ) -> Vec<Sugerencia> {
+        let vector_pedido = sig.map(|s| s.modelo.vector(&texto_partida(resumen, texto)));
         let pedida = rasgos(resumen);
         let extra = rasgos(texto).tecnicos;
         let ficha = {
@@ -173,6 +267,16 @@ impl Biblioteca {
             if por_codigo {
                 puntos = puntos.max(95);
             }
+            // Por significado
+            let significado = match (sig, &vector_pedido) {
+                (Some(s), Some(p)) => {
+                    let t = texto_partida(&ultima.resumen, ultima.texto.as_deref().unwrap_or(""));
+                    let c = coseno(p, &s.vector(&t));
+                    puntos = puntos.max(ppto_semantica::puntos(c));
+                    Some(ppto_semantica::puntos_coseno(c))
+                }
+                _ => None,
+            };
             // Características: lo que difiere la deja como mucho en dudosa
             let otra = {
                 let mut f = caracteristicas(&ultima.resumen);
@@ -214,6 +318,7 @@ impl Biblioteca {
                 minimo: precios.iter().copied().min().unwrap_or_default(),
                 maximo: precios.iter().copied().max().unwrap_or_default(),
                 versiones: versiones.len(),
+                significado,
             });
         }
         // Lo recordado delante; luego por puntos y lo más reciente
@@ -412,5 +517,47 @@ mod pruebas {
         assert_eq!(p.concepto("SR.M2").unwrap().descomposicion.len(), antes + 1);
         assert_eq!(p.concepto("MT.VE25").unwrap().precio, dec!(14));
         assert!(b.fragmento_de("NO-EXISTE").is_none());
+    }
+
+    #[test]
+    fn por_significado_encuentra_sin_palabras_en_comun() {
+        // Modelo sintético: «llave/bola/macho» se parecen a «valvula/esfera»
+        let v = |x: [f32; 3]| x.to_vec();
+        let m = Arc::new(
+            Modelo::de_vocabulario(&[
+                ("[UNK]", v([0.0, 0.0, 0.0])),
+                ("valvula", v([1.0, 0.1, 0.0])),
+                ("esfera", v([0.9, 0.3, 0.0])),
+                ("llave", v([0.95, 0.15, 0.0])),
+                ("bola", v([0.9, 0.25, 0.0])),
+                ("rejilla", v([0.0, 0.0, 1.0])),
+                ("retorno", v([0.0, 0.2, 1.0])),
+            ])
+            .unwrap(),
+        );
+        let b = biblioteca();
+        let dir = std::env::temp_dir().join(format!("memoria-sig-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let cache = ruta_vectores(&dir.join("biblioteca.json"));
+        let sig = Significado::preparar(m.clone(), &b, Some(&cache));
+        assert_eq!(sig.partidas(), 4, "una por partida (la última versión)");
+        assert!(cache.is_file(), "guarda los vectores");
+        // Sin modelo, «llave de bola» no encuentra nada parecido por palabras
+        assert!(
+            b.memoria("Llave de bola", "", "ud", 5)
+                .iter()
+                .all(|s| s.codigo != "VE25")
+        );
+        // Con modelo, sí: las válvulas, y no la rejilla
+        let s = b.memoria_con("Llave de bola", "", "ud", 5, Some(&sig));
+        assert!(s.iter().any(|x| x.codigo == "VE25"), "{s:?}");
+        assert!(s.iter().all(|x| x.codigo != "REJ"));
+        let ve = s.iter().find(|x| x.codigo == "VE25").unwrap();
+        assert!(ve.significado.unwrap() > 90 && ve.motivo().contains("significado"));
+        // Al volver a preparar lee la caché (mismo resultado)
+        let otra = Significado::preparar(m, &b, Some(&cache));
+        assert_eq!(otra.partidas(), 4);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

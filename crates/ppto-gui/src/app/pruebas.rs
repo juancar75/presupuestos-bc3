@@ -3746,3 +3746,58 @@ fn memoria_propone_la_partida_parecida_y_al_usarla_la_recuerda() {
     assert!(s[0].recordada && s[0].codigo == "SR.M2");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn memoria_por_significado_con_modelo_cargado() {
+    use ppto_biblioteca::memoria::Significado;
+    let mut app = Aplicacion::sin_ventana();
+    let dir = std::env::temp_dir().join(format!("memoria-sig-gui-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let ruta = dir.join("biblioteca.prueba.json");
+    let p = app.p.clone();
+    ppto_biblioteca::Biblioteca::modificar(&ruta, |b| {
+        b.guardar_obra(&p, "Obra sintética", ppto_biblioteca::Origen::Revisado, None)
+    })
+    .unwrap();
+    app.ruta_biblioteca = Some(ruta.clone());
+    let m = app.p.conceptos["SR.M2"].clone();
+    app.p
+        .insertar(ppto_core::Concepto::partida(
+            "NUEVA",
+            m.unidad.clone(),
+            "Climatización bajo pavimento",
+            vec![],
+        ))
+        .unwrap();
+    app.p.colgar("C01", "NUEVA", None).unwrap();
+    app.recalcular();
+    app.sel = Some(("C01".into(), "NUEVA".into()));
+    // Sin modelo: por palabras no la encuentra, y ofrece descargarlo
+    pintar(&mut app);
+    assert!(app.memoria.as_ref().unwrap().v.iter().all(|s| s.codigo != "SR.M2"));
+    assert!(app.significado.listo.is_none());
+    // Con un modelo (sintético) cargado: la encuentra por significado
+    let v = |x: [f32; 2]| x.to_vec();
+    let modelo = ppto_semantica::Modelo::de_vocabulario(&[
+        ("[UNK]", v([0.0, 0.0])),
+        ("suelo", v([1.0, 0.1])),
+        ("radiante", v([0.9, 0.2])),
+        ("calefaccion", v([0.95, 0.15])),
+        ("climatizacion", v([0.9, 0.1])),
+        ("pavimento", v([1.0, 0.15])),
+        ("colector", v([0.0, 1.0])),
+    ])
+    .unwrap();
+    let b = ppto_biblioteca::Biblioteca::cargar(&ruta);
+    app.significado.listo = Some(std::sync::Arc::new(Significado::preparar(
+        std::sync::Arc::new(modelo),
+        &b,
+        None,
+    )));
+    pintar(&mut app);
+    let s = &app.memoria.as_ref().unwrap().v;
+    let sr = s.iter().find(|x| x.codigo == "SR.M2").expect("por significado");
+    assert!(sr.significado.unwrap() >= 90, "{sr:?}");
+    let _ = std::fs::remove_dir_all(&dir);
+}

@@ -1,0 +1,17 @@
+[package]
+name = "ppto-semantica"
+description = "Búsqueda por significado en local: vectores de texto con un modelo estático (Model2Vec) sin enviar nada fuera del ordenador"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+tokenizers = { version = "0.22", default-features = false, features = ["fancy-regex"] }
+safetensors = "0.6"
+serde_json = "1.0"
+
+[lints]
+workspace = true

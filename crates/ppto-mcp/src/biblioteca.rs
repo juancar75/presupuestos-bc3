@@ -3,17 +3,39 @@
 //! de obras anteriores, tarifas de fabricante por año, descuentos y ofertas).
 
 use crate::{Estado, dec_campo, texto};
+use ppto_biblioteca::memoria::{Significado, ruta_vectores};
 use ppto_biblioteca::{Biblioteca, LineaOferta, LineaPvp, Oferta, Origen, anio, hoy};
 use ppto_core::formato::{eur, num};
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
+use std::sync::{Arc, Mutex};
 
 fn ruta(estado: &Estado) -> Result<std::path::PathBuf, String> {
     estado
         .ruta_biblioteca
         .clone()
         .ok_or_else(|| "no se encuentra la carpeta de configuración".to_owned())
+}
+
+/// Búsqueda por significado, cargada una vez si el modelo está descargado
+/// (en `modelos` junto a la biblioteca).
+fn significado(ruta: &std::path::Path, b: &Biblioteca) -> Option<Arc<Significado>> {
+    static SIG: Mutex<Option<(std::path::PathBuf, Arc<Significado>)>> = Mutex::new(None);
+    let mut g = SIG.lock().ok()?;
+    if let Some((r, s)) = g.as_ref()
+        && r == ruta
+    {
+        return Some(s.clone());
+    }
+    let carpeta = ppto_semantica::carpeta_modelo(ruta);
+    if !ppto_semantica::hay_modelo(&carpeta) {
+        return None;
+    }
+    let m = ppto_semantica::Modelo::cargar(&carpeta).ok()?;
+    let s = Arc::new(Significado::preparar(Arc::new(m), b, Some(&ruta_vectores(ruta))));
+    *g = Some((ruta.to_path_buf(), s.clone()));
+    Some(s)
 }
 
 fn cadena(v: &Value, campo: &str) -> String {
@@ -23,7 +45,9 @@ fn cadena(v: &Value, campo: &str) -> String {
 pub(crate) fn buscar(estado: &Estado, a: &Value) -> Result<String, String> {
     let q = texto(a, "texto")?;
     let limite = usize::try_from(a.get("limite").and_then(Value::as_u64).unwrap_or(10)).unwrap_or(10);
-    let b = Biblioteca::cargar(&ruta(estado)?);
+    let r = ruta(estado)?;
+    let b = Biblioteca::cargar(&r);
+    let sig = significado(&r, &b);
     let actual = anio(&hoy());
     let mut t = String::new();
     let partidas = b.buscar(q, limite);
@@ -68,7 +92,7 @@ pub(crate) fn buscar(estado: &Estado, a: &Value) -> Result<String, String> {
     // técnicos (aunque no contengan el texto exacto)
     let unidad = a.get("unidad").and_then(Value::as_str).unwrap_or("");
     let memoria: Vec<_> = b
-        .memoria(q, "", unidad, 6)
+        .memoria_con(q, "", unidad, 6, sig.as_deref())
         .into_iter()
         .filter(|s| !partidas.iter().any(|(c, _)| c == &s.codigo))
         .collect();

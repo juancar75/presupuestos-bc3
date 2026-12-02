@@ -178,7 +178,9 @@ Al abrir una partida de capítulo sale **🧠 Parecidas en obras anteriores** (a
 - **Precio de hoy**: con las tarifas vigentes y su descuento; entre paréntesis, el mínimo y el máximo de sus versiones guardadas.
 - **Usar** pega su descompuesto en la partida (PVP y descuento a la vista, como al pegar líneas) y **aprende** la elección. Se deshace con Ctrl+Z. Solo se activa si la partida está vacía.
 
-Claude usa la misma memoria al consultar la biblioteca (`buscar_biblioteca`).
+- **Por significado** (opcional): pulse «Buscar también por significado…» en el panel. Descarga una vez el modelo *potion-multilingual-128M* (≈500 MB, licencia MIT) a la carpeta `modelos` junto a la biblioteca, compartido con el equipo si la biblioteca lo está. Desde entonces también encuentra lo que dice lo mismo con otras palabras («llave de bola» → «válvula de esfera») y lo marca con «≈ significado N %». Funciona sin Internet y no envía nada fuera del ordenador. Se carga en segundo plano al abrir el panel; mientras, busca por palabras. Los vectores se guardan en `biblioteca.vectores` y solo se calculan los de las partidas nuevas.
+
+Claude usa la misma memoria al consultar la biblioteca (`buscar_biblioteca`), también por significado si el modelo está descargado.
 
 ### Petición de precios a proveedores
 
