@@ -32,6 +32,7 @@ pub mod comprobar;
 pub mod documentos;
 pub mod huellas;
 pub mod indice;
+pub mod memoria;
 pub use compartir::{Diferencia, Sello, ahora, fichero_de, ficheros, usuario};
 
 pub const FICHERO: &str = "biblioteca.json";

@@ -64,6 +64,31 @@ pub(crate) fn buscar(estado: &Estado, a: &Value) -> Result<String, String> {
             );
         }
     }
+    // Memoria de obras: parecidas por rasgos, código o referencia y datos
+    // técnicos (aunque no contengan el texto exacto)
+    let unidad = a.get("unidad").and_then(Value::as_str).unwrap_or("");
+    let memoria: Vec<_> = b
+        .memoria(q, "", unidad, 6)
+        .into_iter()
+        .filter(|s| !partidas.iter().any(|(c, _)| c == &s.codigo))
+        .collect();
+    if !memoria.is_empty() {
+        t.push_str(
+            "\n## Parecidas en obras anteriores (memoria)\n| Parecido | Código | Ud | Resumen | Precio hoy € | Por qué |\n|---:|---|---|---|---:|---|\n",
+        );
+        for s in &memoria {
+            let _ = writeln!(
+                t,
+                "| {} % | {} | {} | {} | {} | {} |",
+                s.puntos,
+                s.codigo,
+                s.unidad,
+                s.resumen,
+                num(s.precio_hoy, 2),
+                s.motivo()
+            );
+        }
+    }
     let precios = b.buscar_precios(q, 20);
     if !precios.is_empty() {
         t.push_str("\n## Tarifas y ofertas\n| Fabricante | Fuente | Referencia | Descripción | € | Tipo |\n|---|---|---|---|---:|---|\n");

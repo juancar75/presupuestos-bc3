@@ -184,6 +184,10 @@ impl Aplicacion {
                     }
                 });
             ui.add_space(6.0);
+            if c.naturaleza == Naturaleza::Partida && padre_es_capitulo {
+                self.panel_memoria(ui, &c, acciones);
+                ui.add_space(4.0);
+            }
             let y_zona = ui.cursor().top();
             ui.label(RichText::new("Precio descompuesto").strong());
             if let Some(lineas) = self.calc.lineas.get(&hijo).cloned() {
