@@ -73,25 +73,30 @@ impl std::fmt::Debug for Modelo {
 fn numeros(t: &safetensors::tensor::TensorView<'_>) -> Result<Vec<f32>, String> {
     let d = t.data();
     let v: Vec<f32> = match t.dtype() {
-        Dtype::F32 => d
-            .chunks_exact(4)
-            .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
-            .collect(),
+        Dtype::F32 => d.as_chunks::<4>().0.iter().map(|b| f32::from_le_bytes(*b)).collect(),
         Dtype::F16 => d
-            .chunks_exact(2)
-            .map(|b| f16_a_f32(u16::from_le_bytes([b[0], b[1]])))
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|b| f16_a_f32(u16::from_le_bytes(*b)))
             .collect(),
         Dtype::BF16 => d
-            .chunks_exact(2)
-            .map(|b| f32::from_bits(u32::from(u16::from_le_bytes([b[0], b[1]])) << 16))
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|b| f32::from_bits(u32::from(u16::from_le_bytes(*b)) << 16))
             .collect(),
         Dtype::I64 => d
-            .chunks_exact(8)
-            .map(|b| i64::from_le_bytes([b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7]]) as f32)
+            .as_chunks::<8>()
+            .0
+            .iter()
+            .map(|b| i64::from_le_bytes(*b) as f32)
             .collect(),
         Dtype::I32 => d
-            .chunks_exact(4)
-            .map(|b| i32::from_le_bytes([b[0], b[1], b[2], b[3]]) as f32)
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|b| i32::from_le_bytes(*b) as f32)
             .collect(),
         otro => return Err(format!("tipo de número no admitido en el modelo: {otro:?}")),
     };
@@ -101,13 +106,12 @@ fn numeros(t: &safetensors::tensor::TensorView<'_>) -> Result<Vec<f32>, String> 
 fn enteros(t: &safetensors::tensor::TensorView<'_>) -> Result<Vec<usize>, String> {
     let d = t.data();
     let v: Vec<i64> = match t.dtype() {
-        Dtype::I64 => d
-            .chunks_exact(8)
-            .map(|b| i64::from_le_bytes([b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7]]))
-            .collect(),
+        Dtype::I64 => d.as_chunks::<8>().0.iter().map(|b| i64::from_le_bytes(*b)).collect(),
         Dtype::I32 => d
-            .chunks_exact(4)
-            .map(|b| i64::from(i32::from_le_bytes([b[0], b[1], b[2], b[3]])))
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|b| i64::from(i32::from_le_bytes(*b)))
             .collect(),
         otro => return Err(format!("tipo de «mapping» no admitido: {otro:?}")),
     };
@@ -332,13 +336,15 @@ impl Cache {
         }
         let v = b[16..]
             .chunks_exact(paso)
-            .map(|c| {
-                let k = u64::from_le_bytes([c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7]]);
-                let x = c[8..]
-                    .chunks_exact(4)
-                    .map(|f| f32::from_le_bytes([f[0], f[1], f[2], f[3]]))
+            .filter_map(|c| {
+                let (k, resto) = c.split_first_chunk::<8>()?;
+                let x = resto
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .map(|f| f32::from_le_bytes(*f))
                     .collect();
-                (k, x)
+                Some((u64::from_le_bytes(*k), x))
             })
             .collect();
         Self { dim, v }
