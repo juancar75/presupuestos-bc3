@@ -169,6 +169,17 @@ En la ventana Biblioteca, sección «Kits», se ven sus líneas, precio y últim
 
 **Lo que entra en la obra se pone al día con la biblioteca**: lo que viene de una base, de otra obra (Ctrl+V), de un kit o de «Emparejar» toma el PVP de la biblioteca (si el recurso tiene referencia) y, si la obra no tiene descuento para ese fabricante, el de la biblioteca. Lo que ya estaba en la obra no cambia. Sale el aviso «Al día con la biblioteca: …» y se deshace junto con la copia.
 
+### Memoria de obras anteriores
+
+Al abrir una partida de capítulo sale **🧠 Parecidas en obras anteriores** (abierto si la partida aún no tiene descompuesto). Propone las partidas de la biblioteca más parecidas:
+- **Cómo las busca**: palabras del resumen y del texto, misma unidad, el **código o referencia** si aparece en el texto (sube al 95 %) y los **datos técnicos**: DN o pulgadas, Ø, medidas (1000x150), kW, m3/h, PN, espesor, refrigerante y material.
+- **Por qué**: en verde lo que coincide (✔ DN25, latón) y en naranja lo que no (≠ DN32 (se pide DN25)); si un dato técnico no coincide, nunca sale como «seguro».
+- **Semáforo**: verde seguro (70 % o más), naranja dudoso, rojo poco parecido. ★ = la que se eligió antes para ese mismo texto (se pone la primera).
+- **Precio de hoy**: con las tarifas vigentes y su descuento; entre paréntesis, el mínimo y el máximo de sus versiones guardadas.
+- **Usar** pega su descompuesto en la partida (PVP y descuento a la vista, como al pegar líneas) y **aprende** la elección. Se deshace con Ctrl+Z. Solo se activa si la partida está vacía.
+
+Claude usa la misma memoria al consultar la biblioteca (`buscar_biblioteca`).
+
 ### Petición de precios a proveedores
 
 **Informes → «Petición de precios a proveedores…»** reúne lo que está sin precio en la obra: los recursos a 0 que usa alguna partida y las partidas sin descompuesto (las del ciego del cliente), con la cantidad total de la obra y su texto largo.

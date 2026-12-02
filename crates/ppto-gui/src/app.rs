@@ -24,6 +24,7 @@ mod informes;
 mod inicio;
 mod legalizacion;
 mod lineas;
+mod memoria;
 mod menus;
 mod modelo;
 mod nuevo;
@@ -437,6 +438,8 @@ pub struct Aplicacion {
     ventana_informes: Option<informes::VentanaInformes>,
     /// Ventana «Petición de precios a proveedores».
     ventana_peticion: Option<peticion::VentanaPeticion>,
+    /// Sugerencias de la memoria de obras para la partida abierta
+    memoria: Option<memoria::CacheMemoria>,
     /// Contradictorios y certificaciones.
     ventana_obra: Option<obra::VentanaObra>,
     /// Pedido de Informes por registrar en la obra (se pide desde `&self`).
@@ -673,6 +676,7 @@ impl Aplicacion {
             form_origen: None,
             ventana_informes: None,
             ventana_peticion: None,
+            memoria: None,
             ventana_obra: None,
             registrar: Default::default(),
             ventana_modelo: None,

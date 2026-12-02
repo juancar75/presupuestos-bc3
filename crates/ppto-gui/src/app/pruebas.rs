@@ -3703,3 +3703,46 @@ fn abrir_obra_bc3_o_ciego_soltando_el_fichero() {
     assert_eq!(app.p.nombre, "cambiada");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn memoria_propone_la_partida_parecida_y_al_usarla_la_recuerda() {
+    let mut app = Aplicacion::sin_ventana();
+    let dir = std::env::temp_dir().join(format!("memoria-gui-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let ruta = dir.join("biblioteca.prueba.json");
+    // La obra de ejemplo (datos sintéticos) se guarda en la biblioteca
+    let p = app.p.clone();
+    ppto_biblioteca::Biblioteca::modificar(&ruta, |b| {
+        b.guardar_obra(&p, "Obra sintética", ppto_biblioteca::Origen::Revisado, None)
+    })
+    .unwrap();
+    app.ruta_biblioteca = Some(ruta.clone());
+    // Partida nueva sin descomponer con el mismo texto que SR.M2
+    let m = app.p.conceptos["SR.M2"].clone();
+    app.p
+        .insertar(ppto_core::Concepto::partida(
+            "NUEVA",
+            m.unidad.clone(),
+            m.resumen.clone(),
+            vec![],
+        ))
+        .unwrap();
+    app.p.colgar("C01", "NUEVA", None).unwrap();
+    app.recalcular();
+    app.sel = Some(("C01".into(), "NUEVA".into()));
+    pintar(&mut app);
+    let primera = app.memoria.as_ref().expect("el panel se abre solo").v[0].clone();
+    assert_eq!(primera.codigo, "SR.M2");
+    assert!(primera.puntos >= 70, "{primera:?}");
+    // «Usar» pega su descompuesto y lo recuerda
+    let c = app.p.conceptos["NUEVA"].clone();
+    let bib = ppto_biblioteca::Biblioteca::cargar(&ruta);
+    let mut acc = Vec::new();
+    app.usar_memoria(&bib, "SR.M2", &c, &mut acc);
+    app.aplicar(acc);
+    assert_eq!(app.p.conceptos["NUEVA"].descomposicion.len(), m.descomposicion.len());
+    let s = ppto_biblioteca::Biblioteca::cargar(&ruta).memoria(&m.resumen, "", &m.unidad, 3);
+    assert!(s[0].recordada && s[0].codigo == "SR.M2");
+    let _ = std::fs::remove_dir_all(&dir);
+}
