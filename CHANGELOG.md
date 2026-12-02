@@ -5,6 +5,8 @@ versionado [semántico](https://semver.org/lang/es/).
 
 ## [Sin publicar]
 
+## [0.1.0-alpha.84] - 2026-12-02
+
 ### Añadido
 - **Memoria de obras anteriores** en la partida: propone las partidas parecidas de la biblioteca por palabras, unidad, código o referencia y datos técnicos (DN, medidas, kW, m3/h, PN, espesor, refrigerante, material), con % de parecido, semáforo, lo que coincide y lo que no, y el precio de hoy. «Usar» pega su descompuesto y aprende la elección. `buscar_biblioteca` (MCP) también la devuelve.
 
