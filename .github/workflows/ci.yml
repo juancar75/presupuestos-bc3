@@ -56,7 +56,7 @@ jobs:
           Copy-Item LICENSE, THIRD-PARTY-NOTICES.md $n
       - name: Guardar el paquete de prueba
         if: runner.os == 'Windows'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: presupuestos-bc3-prueba-windows
           path: presupuestos-bc3-prueba-windows
