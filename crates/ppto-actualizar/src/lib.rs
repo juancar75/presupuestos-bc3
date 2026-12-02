@@ -147,6 +147,49 @@ pub fn descargar(v: &Version, carpeta: &Path, progreso: Arc<AtomicU64>) -> Resul
     buscar_instalador(carpeta).ok_or_else(|| "el zip no trae instalar.ps1".into())
 }
 
+/// Descarga `url` a `destino` por partes (primero a `destino.parte` y, al
+/// terminar, la renombra: una descarga cortada no deja un fichero a medias).
+/// `progreso` cuenta los bytes; `total` recibe el tamaño si el servidor lo
+/// dice. Devuelve los bytes descargados.
+pub fn descargar_fichero(url: &str, destino: &Path, progreso: &AtomicU64, total: &AtomicU64) -> Result<u64, String> {
+    use std::io::Write;
+    if let Some(c) = destino.parent() {
+        std::fs::create_dir_all(c).map_err(|e| e.to_string())?;
+    }
+    let mut r = agente()
+        .get(url)
+        .call()
+        .map_err(|e| format!("no se pudo descargar: {e}"))?;
+    if let Some(n) = r
+        .headers()
+        .get("content-length")
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.parse::<u64>().ok())
+    {
+        total.fetch_add(n, Atom::Relaxed);
+    }
+    let parte = destino.with_extension("parte");
+    let mut f = std::fs::File::create(&parte).map_err(|e| format!("{}: {e}", parte.display()))?;
+    let mut lector = r.body_mut().with_config().limit(4 * 1024 * 1024 * 1024).reader();
+    let mut buf = vec![0u8; 256 * 1024];
+    let mut n_total = 0u64;
+    loop {
+        let n = lector
+            .read(&mut buf)
+            .map_err(|e| format!("descarga interrumpida: {e}"))?;
+        if n == 0 {
+            break;
+        }
+        f.write_all(&buf[..n]).map_err(|e| e.to_string())?;
+        n_total += n as u64;
+        progreso.fetch_add(n as u64, Atom::Relaxed);
+    }
+    f.flush().map_err(|e| e.to_string())?;
+    drop(f);
+    std::fs::rename(&parte, destino).map_err(|e| e.to_string())?;
+    Ok(n_total)
+}
+
 /// Extrae solo ficheros normales y sin salirse de `carpeta`.
 pub fn extraer(zip_bytes: &[u8], carpeta: &Path) -> Result<(), String> {
     let mut z = zip::ZipArchive::new(std::io::Cursor::new(zip_bytes)).map_err(|e| format!("zip no válido: {e}"))?;

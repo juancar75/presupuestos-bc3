@@ -53,3 +53,15 @@ Su aviso: «"Autodesk" and "Revit" are registered trademarks of Autodesk, Inc.
 This project is not affiliated with, endorsed by, or sponsored by Autodesk.»
 presupuestos-bc3 tampoco está afiliado a Autodesk. Se usa una versión fijada
 (v0.2.0) desde su repositorio, porque aún no está publicada en crates.io.
+
+## Búsqueda por significado (`ppto-semantica`)
+
+Los textos se convierten en vectores con
+[tokenizers](https://github.com/huggingface/tokenizers) (Apache-2.0) y
+[safetensors](https://github.com/huggingface/safetensors) (Apache-2.0), en
+local. El modelo **no se distribuye con el programa**: si el usuario lo pide,
+se descarga desde Hugging Face a la carpeta `modelos` junto a su biblioteca.
+Por defecto es
+[minishlab/potion-multilingual-128M](https://huggingface.co/minishlab/potion-multilingual-128M)
+(MIT, Model2Vec), destilado de
+[BAAI/bge-m3](https://huggingface.co/BAAI/bge-m3) (MIT).

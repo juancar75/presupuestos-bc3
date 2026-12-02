@@ -289,6 +289,8 @@ impl Aplicacion {
                                 v.b = Biblioteca::cargar(&r);
                                 v.ruta = Some(r.clone());
                                 self.ruta_biblioteca = Some(r);
+                                self.significado = Default::default();
+                                self.memoria = None;
                                 v.mensaje = Some((format!("Biblioteca compartida en {}.", c.display()), false));
                             }
                             Err(e) => v.mensaje = Some((format!("No se pudo compartir: {e}"), true)),

@@ -449,7 +449,7 @@ fn herramientas() -> Value {
         },
         {
             "name": "buscar_biblioteca",
-            "description": "CONSULTAR ANTES DE ESTIMAR. Busca en la biblioteca de precios del usuario: partidas guardadas de obras anteriores (con su descompuesto y el precio de hoy de cada línea según la tarifa vigente y el descuento del fabricante), y líneas de tarifas (PVP) y ofertas (netos) de fabricantes. Avisa de tarifas de años anteriores. Añade las partidas parecidas de obras anteriores (memoria: por rasgos, código o referencia y datos técnicos como DN, medidas, kW o m3/h), con su % de parecido y por qué.",
+            "description": "CONSULTAR ANTES DE ESTIMAR. Busca en la biblioteca de precios del usuario: partidas guardadas de obras anteriores (con su descompuesto y el precio de hoy de cada línea según la tarifa vigente y el descuento del fabricante), y líneas de tarifas (PVP) y ofertas (netos) de fabricantes. Avisa de tarifas de años anteriores. Añade las partidas parecidas de obras anteriores (memoria: por rasgos, código o referencia, datos técnicos como DN, medidas, kW o m3/h y, si está el modelo local, por significado), con su % de parecido y por qué.",
             "inputSchema": { "type": "object", "properties": {
                 "texto": { "type": "string", "description": "Palabras a buscar (sin tildes ni mayúsculas), p. ej. «tubo ppr 32» o «rejilla koolair»" },
                 "unidad": { "type": "string", "description": "Unidad de la partida (m, ud, m2…) para que la memoria solo proponga partidas de la misma unidad" },

@@ -440,6 +440,8 @@ pub struct Aplicacion {
     ventana_peticion: Option<peticion::VentanaPeticion>,
     /// Sugerencias de la memoria de obras para la partida abierta
     memoria: Option<memoria::CacheMemoria>,
+    /// Búsqueda por significado (modelo local)
+    significado: memoria::EstadoSignificado,
     /// Contradictorios y certificaciones.
     ventana_obra: Option<obra::VentanaObra>,
     /// Pedido de Informes por registrar en la obra (se pide desde `&self`).
@@ -677,6 +679,7 @@ impl Aplicacion {
             ventana_informes: None,
             ventana_peticion: None,
             memoria: None,
+            significado: Default::default(),
             ventana_obra: None,
             registrar: Default::default(),
             ventana_modelo: None,
