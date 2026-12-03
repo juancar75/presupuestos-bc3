@@ -981,9 +981,28 @@ impl Expediente {
         v
     }
 
+    /// PCI con memoria: motivos por los que la EICI debe inspeccionarla antes
+    /// del registro (memoria inspeccionable). Resolución de 14/11/2014 (BOCM
+    /// n.º 296, 12/12/2014, pág. 44): almacenes, aumentar la superficie de
+    /// sectorización o los recorridos de evacuación; Resolución de 11/04/2019
+    /// (BOCM n.º 120, 22/05/2019, pág. 30): detección y alarma de escaleras,
+    /// presión diferencial, campanas, cortinas de agua y control de humos.
+    pub fn inspeccion_memoria(&self) -> Vec<String> {
+        let mut v = Vec::new();
+        if self.disciplina != Disciplina::Pci || self.documento != Documento::Memoria {
+            return v;
+        }
+        if self.presion_diferencial {
+            v.push("sistema de presión diferencial para escalera protegida (Res. 11/04/2019)".to_owned());
+        }
+        v
+    }
+
     /// PCI: documento que exige la Orden de 12/03/2014 (art. 4): proyecto
-    /// salvo que no se alcance ninguna condición de la tabla 1.1 del DB SI 4;
-    /// una sola BIE de 25 mm admite memoria. Devuelve el documento y los
+    /// salvo que, para el uso, no se alcance ninguna condición de la tabla
+    /// 1.1 del DB SI 4. Decide el uso, no lo que se instala: una detección
+    /// voluntaria admite memoria. Con BIE se pide proyecto salvo una sola de
+    /// 25 mm (criterio de la Comunidad de Madrid en sus tasas). Devuelve el documento y los
     /// motivos; `None` si no es PCI o faltan el uso y la superficie.
     pub fn documento_pci(&self) -> Option<(Documento, Vec<String>)> {
         if self.disciplina != Disciplina::Pci {
@@ -1001,9 +1020,6 @@ impl Expediente {
         }
         if self.pci_bie && !self.pci_bie_unica_25 {
             motivos.push("hay BIE".to_owned());
-        }
-        if self.pci_deteccion {
-            motivos.push("hay detección".to_owned());
         }
         if !motivos.is_empty() {
             Some((Documento::Proyecto, motivos))
@@ -2112,7 +2128,7 @@ fn paso(titulo: &str, estado: EstadoPaso, detalle: String, norma: Option<&str>) 
 
 const ORDEN_PCI: &str = "Orden de 12/03/2014 de la Comunidad de Madrid, art. 4 (BOCM n.º 120, 22/05/2014, págs. 29-30)";
 const TABLA_SI4: &str = "DB SI 4, tabla 1.1 (texto consolidado de 4/3/2025: general págs. 32-33, docente pág. 34)";
-const INSPECCION_PCI: &str = "Orden de 12/03/2014, art. 9.2 a 9.4 (BOCM 22/05/2014, pág. 31)";
+const INSPECCION_PCI: &str = "Orden de 12/03/2014, art. 9.2 a 9.4 (BOCM 22/05/2014, pág. 31); memorias inspeccionables: Res. 14/11/2014 (BOCM 12/12/2014, pág. 44) y Res. 11/04/2019 (BOCM 22/05/2019, pág. 30)";
 const DOCUMENTOS_PCI: &str = "Orden de 12/03/2014, art. 5.1 (BOCM 22/05/2014, pág. 30)";
 const TASA_PCI: &str = "Comunidad de Madrid, tasa de registro PCI no industrial (epígrafe 3100): tramos por valor de la inversión; tasa única sin proyecto";
 const RITE_15: &str = "RITE, art. 15: proyecto por encima de 70 kW; memoria técnica de 5 a 70 kW";
@@ -2208,13 +2224,15 @@ pub fn pasos(b: &Baremo, e: &Expediente) -> Vec<Paso> {
     if e.disciplina == Disciplina::Pci {
         v.push(paso(
             "Inspección inicial de la EICI",
-            Hecho,
+            if !proyecto && !e.pci_inspeccionable && !e.inspeccion_memoria().is_empty() { Revisar } else { Hecho },
             if proyecto {
                 "Sí: la EICI inspecciona todas las instalaciones con proyecto; el director de obra o la instaladora la acompañan (visita incluida en las horas).".into()
             } else if e.pci_inspeccionable {
                 "Memoria inspeccionable: tarifa EICI de proyecto y visita de inspección.".into()
+            } else if !e.inspeccion_memoria().is_empty() {
+                format!("Debe ser memoria inspeccionable: {}. Márquela.", e.inspeccion_memoria().join("; "))
             } else {
-                "No: sin proyecto no hay inspección previa (salvo el muestreo que fije la Dirección General).".into()
+                "No, salvo que la instalación aumente la superficie de sectorización o los recorridos de evacuación, sea un almacén, o proteja escaleras, campanas, cajas escénicas o el control de humos: entonces es memoria inspeccionable.".into()
             },
             Some(INSPECCION_PCI),
         ));
@@ -2937,6 +2955,30 @@ mod tests {
             pasos(&b(), &p)
                 .iter()
                 .any(|x| x.detalle.contains("declaración responsable"))
+        );
+    }
+
+    #[test]
+    fn deteccion_voluntaria_admite_memoria_y_presion_diferencial_la_hace_inspeccionable() {
+        let mut e = Expediente::nuevo(Disciplina::Pci, Documento::Memoria, dec!(8000));
+        e.uso_pci = UsoPci::Administrativo;
+        e.superficie = dec!(400);
+        e.pci_deteccion = true;
+        assert_eq!(
+            e.documento_pci().unwrap().0,
+            Documento::Memoria,
+            "decide el uso, no lo instalado"
+        );
+        e.presion_diferencial = true;
+        assert!(!e.inspeccion_memoria().is_empty());
+        let p = pasos(&b(), &e);
+        let i = p.iter().find(|x| x.titulo.contains("Inspección")).unwrap();
+        assert_eq!(i.estado, EstadoPaso::Revisar);
+        e.pci_inspeccionable = true;
+        let p = pasos(&b(), &e);
+        assert_eq!(
+            p.iter().find(|x| x.titulo.contains("Inspección")).unwrap().estado,
+            EstadoPaso::Hecho
         );
     }
 }
