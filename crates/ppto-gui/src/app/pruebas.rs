@@ -3801,3 +3801,24 @@ fn memoria_por_significado_con_modelo_cargado() {
     assert!(sr.significado.unwrap() >= 90, "{sr:?}");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn legalizacion_en_modo_sencillo_decide_el_documento() {
+    let mut app = Aplicacion::sin_ventana();
+    let mut v = legalizacion::VentanaLegalizacion::abrir(&app.p);
+    v.modo_sencillo_de_prueba();
+    app.ventana_legalizacion = Some(v);
+    let ctx = Context::default();
+    for _ in 0..2 {
+        let mut out = ctx.run_ui(RawInput::default(), |ui| {
+            let c = ui.ctx().clone();
+            app.ventana_legalizacion(&c);
+        });
+        out.textures_delta.clear();
+    }
+    // Colegio de 5.000 m² con BIE: el programa pasa solo a proyecto
+    assert_eq!(
+        app.ventana_legalizacion.as_ref().unwrap().documento(),
+        ppto_legalizacion::Documento::Proyecto
+    );
+}

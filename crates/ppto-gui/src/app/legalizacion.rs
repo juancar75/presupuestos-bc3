@@ -13,7 +13,7 @@ use ppto_core::Decimal;
 use ppto_core::formato::{eur, leer, num};
 use ppto_legalizacion::{
     Baremo, Baremos, Calculo, Comunidad, Disciplina, Documento, EstadoPaso, Expediente, Lectura, Refrigerante,
-    RegistroIf, Rol, Tamano, Tipo, Tramo, Uso, UsoPci, aplicar, calcular, capitulos, pasos,
+    RegistroIf, Rol, Semaforo, Tamano, Tipo, TipoEdificio, Tramo, Uso, UsoPci, aplicar, calcular, capitulos, pasos,
 };
 use std::path::PathBuf;
 
@@ -188,9 +188,50 @@ pub(super) struct VentanaLegalizacion {
     tramos: Vec<(String, String)>,
     tramos_memoria: Vec<(String, String)>,
     mensaje: Option<(String, bool)>,
+    /// Modo sencillo (para quien no es ingeniero) o experto.
+    sencillo: bool,
+    tipo: Option<TipoEdificio>,
+    direccion: String,
+    maquina: Maquina,
+    carga: String,
+}
+
+/// Generador frigorífico de la instalación térmica (modo sencillo).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Maquina {
+    Ninguna,
+    ExpansionDirecta,
+    AireAguaMonobloc,
+    AireAguaBibloc,
+}
+
+/// Carga (kg) a partir de la que un sistema entra en el RSIF (art. 2.2 y
+/// 2.3.c): L1 2,5 kg; L2 y L3 0,5 kg; A2L 6 × LII (R-32: 6 × 0,307 = 1,84 kg).
+fn carga_limite(r: Refrigerante) -> Decimal {
+    match r {
+        Refrigerante::L1 => Decimal::new(25, 1),
+        Refrigerante::L2 | Refrigerante::L3 => Decimal::new(5, 1),
+        Refrigerante::A2l => Decimal::new(184, 2),
+    }
 }
 
 impl VentanaLegalizacion {
+    #[cfg(test)]
+    pub(super) fn modo_sencillo_de_prueba(&mut self) {
+        self.sencillo = true;
+        self.tipo = Some(TipoEdificio::Colegio);
+        self.direccion = "prueba".into();
+        TipoEdificio::Colegio.aplicar(&mut self.e);
+        self.e.disciplina = Disciplina::Pci;
+        self.superficie = "5000".into();
+        self.e.pci_bie = true;
+    }
+
+    #[cfg(test)]
+    pub(super) fn documento(&self) -> Documento {
+        self.e.documento
+    }
+
     pub fn abrir(p: &ppto_core::Presupuesto) -> Self {
         let ruta = ppto_legalizacion::ruta();
         let anio = ppto_biblioteca::anio(&ppto_biblioteca::hoy());
@@ -215,6 +256,11 @@ impl VentanaLegalizacion {
             tramos: Vec::new(),
             tramos_memoria: Vec::new(),
             mensaje: None,
+            sencillo: false,
+            tipo: None,
+            direccion: String::new(),
+            maquina: Maquina::Ninguna,
+            carga: String::new(),
         };
         v.recargar();
         v.leer_capitulos(p);
@@ -496,6 +542,32 @@ impl Aplicacion {
             .resizable(true)
             .show(ctx, |ui| {
                 let baremo = v.baremo();
+                // Modo: sencillo (comercial) o experto (ingeniería), recordado
+                let id_modo = egui::Id::new("leg_modo_sencillo");
+                if v.tipo.is_none() && v.direccion.is_empty() {
+                    v.sencillo = ui.ctx().data_mut(|d| *d.get_persisted_mut_or(id_modo, v.sencillo));
+                }
+                ui.horizontal(|ui| {
+                    ui.label("Modo:");
+                    let antes = v.sencillo;
+                    ui.selectable_value(&mut v.sencillo, true, "Sencillo")
+                        .on_hover_text("Preguntas en palabras llanas; el programa decide y explica. Sin horas ni márgenes a la vista");
+                    ui.selectable_value(&mut v.sencillo, false, "Experto")
+                        .on_hover_text("Todos los datos, el baremo y el descompuesto");
+                    if antes != v.sencillo {
+                        let s = v.sencillo;
+                        ui.ctx().data_mut(|d| d.insert_persisted(id_modo, s));
+                    }
+                });
+                ui.separator();
+                if v.sencillo {
+                    egui::ScrollArea::vertical().show(ui, |ui| {
+                        if let Some(c) = modo_sencillo(&mut v, ui, &baremo, &self.p) {
+                            crear = Some(c);
+                        }
+                    });
+                    return;
+                }
                 egui::ScrollArea::vertical().show(ui, |ui| {
                     // Baremo
                     ui.horizontal(|ui| {
@@ -804,7 +876,9 @@ impl Aplicacion {
                                     .on_hover_text("En edificios de viviendas, la EICI va por potencia en vez de por nº de viviendas");
                                 ui.label("");
                                 ui.end_row();
-                                ui.checkbox(&mut v.e.primario_frio, "Primario frigorífico");
+                                ui.checkbox(&mut v.e.primario_frio, "Primario frigorífico").on_hover_text(
+                                    "El gas refrigerante recorre el edificio (expansión directa: split, multisplit, conductos, VRF): EICI con primario frío, habilitada también en frigoríficas. No en aerotermia aire-agua ni enfriadoras",
+                                );
                                 ui.checkbox(&mut v.e.justificar_rite, "Justificación RITE")
                                     .on_hover_text(
                                         "Por defecto en memorias y en proyectos de otro técnico; en los proyectos propios va en la redacción.",
@@ -839,6 +913,11 @@ impl Aplicacion {
                                     ui.checkbox(&mut v.e.pci_inspeccionable, "Memoria inspeccionable").on_hover_text(
                                         "La EICI la inspecciona antes del registro (tarifa de proyecto y visita) si la instalación aumenta la superficie de sectorización o los recorridos de evacuación, es un almacén (Res. 14/11/2014), o es detección y alarma de escaleras, presión diferencial, extinción de campanas, cortinas de agua en caja escénica o control de humos (Res. 11/04/2019)",
                                     );
+                                    ui.end_row();
+                                    ui.checkbox(&mut v.e.pci_campana, "Campana de cocina");
+                                    ui.checkbox(&mut v.e.pci_humos, "Control de humos");
+                                    ui.checkbox(&mut v.e.pci_compensa, "Compensa sector o recorridos")
+                                        .on_hover_text("Aumenta la superficie de sectorización o los recorridos de evacuación (Res. 14/11/2014)");
                                 }
                             }
                         }
@@ -929,6 +1008,8 @@ impl Aplicacion {
                         );
                         ui.end_row();
                         ui.checkbox(&mut v.e.repercutir, "Repercutir tasas, EICI y visado");
+                        ui.checkbox(&mut v.e.existente, "Instalación existente (regularización)");
+                        ui.checkbox(&mut v.e.modificacion, "Modificación de expediente");
                         if v.e.documento == Documento::Proyecto {
                             ui.checkbox(&mut v.e.visar, "Visar el proyecto")
                                 .on_hover_text("Si no, declaración responsable del técnico (admitida en Madrid): sin derechos de visado");
@@ -1073,4 +1154,355 @@ impl Aplicacion {
             self.ventana_legalizacion = Some(v);
         }
     }
+}
+
+/// Pantalla del modo sencillo. Devuelve la partida a crear si se pulsa.
+fn modo_sencillo(
+    v: &mut VentanaLegalizacion,
+    ui: &mut egui::Ui,
+    baremo: &Baremo,
+    p: &ppto_core::Presupuesto,
+) -> Option<(Disciplina, Calculo)> {
+    let mut crear = None;
+    egui::Grid::new("leg_sencillo")
+        .num_columns(2)
+        .spacing([12.0, 8.0])
+        .show(ui, |ui| {
+            ui.label("¿Qué hay que legalizar?");
+            ui.horizontal(|ui| {
+                ui.radio_value(&mut v.e.disciplina, Disciplina::Pci, "🧯 Protección contra incendios");
+                ui.radio_value(&mut v.e.disciplina, Disciplina::Rite, "❄ Climatización / calefacción");
+            });
+            ui.end_row();
+
+            ui.label("¿Dónde está?");
+            ui.horizontal(|ui| {
+                egui::ComboBox::from_id_salt("leg_s_comunidad")
+                    .selected_text(v.e.comunidad.nombre())
+                    .show_ui(ui, |ui| {
+                        for c in Comunidad::TODAS {
+                            ui.selectable_value(&mut v.e.comunidad, c, c.nombre());
+                        }
+                    });
+                ui.add(
+                    egui::TextEdit::singleline(&mut v.direccion)
+                        .hint_text("Dirección o referencia catastral (para el expediente)")
+                        .desired_width(320.0),
+                );
+            });
+            ui.end_row();
+
+            ui.label("¿Qué es el edificio?");
+            ui.horizontal_wrapped(|ui| {
+                for t in TipoEdificio::TODOS {
+                    if ui.selectable_label(v.tipo == Some(t), t.nombre()).clicked() {
+                        v.tipo = Some(t);
+                        t.aplicar(&mut v.e);
+                    }
+                }
+            });
+            ui.end_row();
+
+            match v.e.disciplina {
+                Disciplina::Pci => {
+                    ui.label("Superficie construida (m²)")
+                        .on_hover_text("La del Catastro: la que figura en la ficha del inmueble");
+                    ui.add(egui::TextEdit::singleline(&mut v.superficie).desired_width(90.0));
+                    ui.end_row();
+                    ui.label("¿Es nueva o ya existía?");
+                    estado_instalacion(ui, &mut v.e);
+                    ui.end_row();
+                    ui.label("¿Qué hay instalado?");
+                    ui.vertical(|ui| {
+                        ui.checkbox(
+                            &mut v.e.pci_solo_basicos,
+                            "Solo extintores, mantas ignífugas, luces de emergencia o carteles",
+                        );
+                        if !v.e.pci_solo_basicos {
+                            ui.checkbox(&mut v.e.pci_bie, "Bocas de incendio (manguera en armario rojo)");
+                            if v.e.pci_bie {
+                                ui.checkbox(&mut v.e.pci_bie_unica_25, "    Solo una, de 25 mm");
+                            }
+                            ui.checkbox(&mut v.e.pci_deteccion, "Detectores en el techo, pulsadores y sirenas");
+                            ui.checkbox(
+                                &mut v.e.presion_diferencial,
+                                "Escalera presurizada (ventilador que mete aire en la escalera)",
+                            );
+                            ui.checkbox(&mut v.e.pci_campana, "Extinción automática en la campana de la cocina");
+                            ui.checkbox(&mut v.e.pci_humos, "Extracción de humos (garaje cerrado, atrio o gran comercio)");
+                            ui.checkbox(
+                                &mut v.e.pci_compensa,
+                                "Se pone para ampliar un sector o alargar recorridos de evacuación (lo dice el proyecto de arquitectura)",
+                            );
+                        }
+                    });
+                    ui.end_row();
+                }
+                Disciplina::Rite => {
+                    ui.label("Potencia de los equipos (kW)")
+                        .on_hover_text("Suma de las placas de características: la mayor entre calor y frío");
+                    ui.horizontal(|ui| {
+                        ui.label("calor");
+                        ui.add(egui::TextEdit::singleline(&mut v.potencia_calor).desired_width(70.0));
+                        ui.label("frío");
+                        ui.add(egui::TextEdit::singleline(&mut v.potencia_frio).desired_width(70.0));
+                    });
+                    ui.end_row();
+                    ui.label("¿Es nueva o ya existía?");
+                    estado_instalacion(ui, &mut v.e);
+                    ui.end_row();
+                    if v.tipo == Some(TipoEdificio::Viviendas) {
+                        ui.label("Nº de viviendas");
+                        ui.add(egui::DragValue::new(&mut v.e.viviendas).range(1..=999));
+                        ui.end_row();
+                        ui.label("");
+                        ui.checkbox(&mut v.e.sala_maquinas, "Hay sala de calderas o de máquinas común");
+                        ui.end_row();
+                    }
+                    ui.label("Máquina de frío o bomba de calor");
+                    ui.vertical(|ui| {
+                        for (m, n, ayuda) in [
+                            (Maquina::Ninguna, "Ninguna (solo caldera, radiadores…)", ""),
+                            (
+                                Maquina::ExpansionDirecta,
+                                "Gas por el edificio: split, multisplit, conductos o VRF",
+                                "Sistema no compacto: la instaladora hace el circuito de gas",
+                            ),
+                            (
+                                Maquina::AireAguaMonobloc,
+                                "Aire-agua compacta: aerotermia monobloc o enfriadora",
+                                "Circuito primario compacto y secundario solo de agua; el instalador no toca el gas",
+                            ),
+                            (
+                                Maquina::AireAguaBibloc,
+                                "Aerotermia bibloc (tubería de gas entre unidad exterior e interior)",
+                                "La instaladora hace el circuito de gas: como un split",
+                            ),
+                        ] {
+                            ui.radio_value(&mut v.maquina, m, n).on_hover_text(ayuda);
+                        }
+                        if v.maquina != Maquina::Ninguna {
+                            ui.horizontal(|ui| {
+                                ui.label("    Gas:");
+                                for (r, n) in [
+                                    (Refrigerante::A2l, "R-32"),
+                                    (Refrigerante::L1, "R-410A u otro no inflamable"),
+                                    (Refrigerante::L3, "R-290 (propano)"),
+                                    (Refrigerante::L2, "Amoniaco"),
+                                ] {
+                                    ui.radio_value(&mut v.e.refrigerante, r, n);
+                                }
+                            });
+                            ui.horizontal(|ui| {
+                                ui.label("    Carga de gas del mayor sistema (kg, placa del equipo):");
+                                ui.add(egui::TextEdit::singleline(&mut v.carga).desired_width(60.0));
+                            });
+                        }
+                    });
+                    ui.end_row();
+                }
+            }
+
+            ui.label("Importe de la instalación");
+            ui.horizontal(|ui| {
+                let del_presupuesto: Decimal = v.capitulos.iter().filter(|c| c.3).map(|c| c.2).sum();
+                if del_presupuesto.is_zero() {
+                    ui.add(
+                        egui::TextEdit::singleline(&mut v.pem_manual)
+                            .hint_text("€")
+                            .desired_width(100.0),
+                    );
+                    ui.label(
+                        RichText::new("(no hay capítulos en esta obra: escríbalo)")
+                            .small()
+                            .weak(),
+                    );
+                } else {
+                    let mut a_mano = !v.pem_manual.trim().is_empty();
+                    if ui
+                        .radio(!a_mano, format!("el del presupuesto: {} €", eur(del_presupuesto)))
+                        .clicked()
+                    {
+                        v.pem_manual.clear();
+                        a_mano = false;
+                    }
+                    if ui.radio(a_mano, "otro:").clicked() && !a_mano {
+                        v.pem_manual = texto(del_presupuesto);
+                    }
+                    ui.add(
+                        egui::TextEdit::singleline(&mut v.pem_manual)
+                            .hint_text("€")
+                            .desired_width(100.0),
+                    );
+                }
+            });
+            ui.end_row();
+        });
+
+    // RSIF del generador frigorífico (RITE)
+    let mut nota_rsif: Option<(Semaforo, String)> = None;
+    if v.e.disciplina == Disciplina::Rite {
+        let carga = leer(&v.carga);
+        let limite = carga_limite(v.e.refrigerante);
+        let supera = carga.map(|c| c >= limite);
+        match v.maquina {
+            Maquina::Ninguna => {
+                v.e.primario_frio = false;
+                v.e.circuitos_rsif = 0;
+            }
+            Maquina::ExpansionDirecta | Maquina::AireAguaBibloc => {
+                v.e.primario_frio = supera != Some(false);
+                v.e.circuitos_rsif = u32::from(supera != Some(false));
+                nota_rsif = match supera {
+                    None => Some((
+                        Semaforo::Naranja,
+                        format!(
+                            "Falta la carga de gas: con {} kg o más el circuito entra en el RSIF (primario frigorífico).",
+                            texto(limite)
+                        ),
+                    )),
+                    Some(true) => Some((
+                        Semaforo::Verde,
+                        "Primario frigorífico (RSIF, circuito no compacto): justificación RSIF y EICI con primario frío; en climatización se presenta con el RITE (RSIF art. 21.5).".into(),
+                    )),
+                    Some(false) => Some((
+                        Semaforo::Verde,
+                        format!(
+                            "Carga por debajo de {} kg: el RSIF solo pide certificado y manual al titular (art. 2.2 y 21.6); sin primario frigorífico en el registro.",
+                            texto(limite)
+                        ),
+                    )),
+                };
+            }
+            Maquina::AireAguaMonobloc => {
+                v.e.primario_frio = false;
+                v.e.circuitos_rsif = 0;
+                nota_rsif = match supera {
+                    Some(false) => Some((
+                        Semaforo::Verde,
+                        "Equipo compacto por debajo de la carga límite: fuera del RSIF (art. 2.3.c).".into(),
+                    )),
+                    _ => Some((
+                        Semaforo::Naranja,
+                        "Aire-agua compacta: circuito primario compacto con secundario de agua; si supera la carga límite va con la memoria de la IF-20 (RSIF art. 2.5): ingeniería lo añade.".into(),
+                    )),
+                };
+            }
+        }
+    }
+    // Nº de sistemas PCI (cambia la tarifa de la EICI)
+    if v.e.disciplina == Disciplina::Pci {
+        let n = [
+            v.e.pci_bie,
+            v.e.pci_deteccion,
+            v.e.presion_diferencial,
+            v.e.pci_campana,
+            v.e.pci_humos,
+        ]
+        .iter()
+        .filter(|x| **x)
+        .count();
+        v.e.instalaciones_pci = u32::try_from(n.max(1)).unwrap_or(1);
+    }
+    // El programa decide el documento
+    let mut e = v.expediente();
+    let exigido = match e.disciplina {
+        Disciplina::Pci => e.documento_pci().map(|(d, _)| d),
+        Disciplina::Rite => e.documento_exigido().flatten(),
+    };
+    if let Some(d) = exigido
+        && d != v.e.documento
+    {
+        v.e.documento = d;
+        if d == Documento::Proyecto {
+            v.e.visitas_obra = baremo.visitas_proyecto;
+        }
+        v.e.justificar_rite = v.e.justificar_rite_por_defecto();
+        e = v.expediente();
+    }
+    v.e.pci_inspeccionable = !e.inspeccion_memoria().is_empty();
+    e.pci_inspeccionable = v.e.pci_inspeccionable;
+    e.repercutir = true;
+
+    let mut r = ppto_legalizacion::sencillo(baremo, &e, v.tipo);
+    if let Some((sem, m)) = nota_rsif {
+        r.semaforo = r.semaforo.max(sem);
+        r.motivos.retain(|x| !x.contains("gas refrigerante"));
+        r.motivos.push(m);
+    }
+    ui.add_space(8.0);
+    let (marca, color, que) = match r.semaforo {
+        Semaforo::Verde => ("●", Color32::from_rgb(80, 175, 110), "Se puede ofertar"),
+        Semaforo::Naranja => (
+            "●",
+            Color32::from_rgb(230, 150, 60),
+            "Se puede ofertar, pero queda marcada para revisión",
+        ),
+        Semaforo::Rojo => (
+            "●",
+            Color32::from_rgb(200, 80, 70),
+            "Consultar con ingeniería antes de ofertar",
+        ),
+    };
+    ui.horizontal(|ui| {
+        ui.label(RichText::new(marca).size(22.0).color(color));
+        ui.label(RichText::new(que).strong().color(color));
+    });
+    ui.label(RichText::new(&r.frase).size(15.0));
+    for m in &r.motivos {
+        ui.label(RichText::new(format!("• {m}")).small().color(color));
+    }
+    if let Some((m, error)) = &v.mensaje {
+        let col = if *error {
+            Color32::from_rgb(220, 80, 60)
+        } else {
+            Color32::from_rgb(80, 175, 110)
+        };
+        ui.label(RichText::new(m).color(col));
+    }
+    ui.add_space(6.0);
+    let codigo = ppto_legalizacion::codigo_partida(e.disciplina);
+    let rotulo = if p.conceptos.contains_key(&codigo) {
+        format!("Sustituir la partida {codigo} en la oferta")
+    } else {
+        format!("Poner la legalización en la oferta ({codigo})")
+    };
+    if ui
+        .add_enabled(
+            baremo.anio != 0 && r.semaforo != Semaforo::Rojo,
+            egui::Button::new(rotulo),
+        )
+        .on_disabled_hover_text("En rojo: consulte con ingeniería (o pase a modo experto)")
+        .clicked()
+    {
+        crear = Some((e.disciplina, calcular(baremo, &e)));
+    }
+    crear
+}
+
+/// Nueva, modificación de un expediente registrado o existente sin legalizar.
+fn estado_instalacion(ui: &mut egui::Ui, e: &mut Expediente) {
+    ui.vertical(|ui| {
+        if ui.radio(!e.existente && !e.modificacion, "Nueva").clicked() {
+            e.existente = false;
+            e.modificacion = false;
+        }
+        if ui
+            .radio(
+                e.modificacion && !e.existente,
+                "Modificación o ampliación de una ya registrada (tenga a mano el nº de expediente)",
+            )
+            .clicked()
+        {
+            e.existente = false;
+            e.modificacion = true;
+        }
+        if ui
+            .radio(e.existente, "Ya existía sin legalizar (regularización)")
+            .clicked()
+        {
+            e.existente = true;
+            e.modificacion = false;
+        }
+    });
 }

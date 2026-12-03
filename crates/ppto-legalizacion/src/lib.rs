@@ -34,8 +34,10 @@ use std::path::{Path, PathBuf};
 
 pub mod comunidades;
 mod lectura;
+pub mod sencillo;
 pub use comunidades::{Comunidad, Inspeccion};
 pub use lectura::{Lectura, Pista, leer_presupuesto};
+pub use sencillo::{Semaforo, Sencillo, TipoEdificio, sencillo};
 
 /// Fichero del baremo en la carpeta de configuración.
 pub const FICHERO: &str = "legalizacion.json";
@@ -841,6 +843,26 @@ pub struct Expediente {
     #[serde(default)]
     pub pci_bie_unica_25: bool,
     pub pci_deteccion: bool,
+    /// PCI: solo extintores, mantas ignífugas, alumbrado de emergencia o
+    /// señalización (en varias comunidades, sin expediente de registro).
+    #[serde(default)]
+    pub pci_solo_basicos: bool,
+    /// PCI: la instalación compensa (aumenta superficie de sector o
+    /// recorridos de evacuación), extinción de campana de cocina o control
+    /// de humos: en Madrid, memoria inspeccionable.
+    #[serde(default)]
+    pub pci_compensa: bool,
+    #[serde(default)]
+    pub pci_campana: bool,
+    #[serde(default)]
+    pub pci_humos: bool,
+    /// Instalación existente (regularización), no nueva.
+    #[serde(default)]
+    pub existente: bool,
+    /// Modificación (reforma o ampliación) de una instalación ya
+    /// registrada: se aporta el nº de expediente anterior.
+    #[serde(default)]
+    pub modificacion: bool,
     /// Justificación RITE (memorias RITE y proyectos de otro técnico; en los
     /// proyectos propios va en la redacción).
     pub justificar_rite: bool,
@@ -911,6 +933,12 @@ impl Expediente {
             uso_pci: UsoPci::Otro,
             pci_bie: false,
             pci_bie_unica_25: false,
+            pci_solo_basicos: false,
+            pci_compensa: false,
+            pci_campana: false,
+            pci_humos: false,
+            existente: false,
+            modificacion: false,
             pci_deteccion: false,
             justificar_rite: disciplina == Disciplina::Rite && documento == Documento::Memoria,
             circuitos_rsif: 0,
@@ -1000,6 +1028,17 @@ impl Expediente {
         }
         if self.presion_diferencial {
             v.push("sistema de presión diferencial para escalera protegida (Res. 11/04/2019)".to_owned());
+        }
+        if self.pci_compensa {
+            v.push(
+                "aumenta la superficie de sectorización o los recorridos de evacuación (Res. 14/11/2014)".to_owned(),
+            );
+        }
+        if self.pci_campana {
+            v.push("extinción de campana de cocina (Res. 11/04/2019)".to_owned());
+        }
+        if self.pci_humos {
+            v.push("control de humos (Res. 11/04/2019)".to_owned());
         }
         v
     }
@@ -1250,7 +1289,7 @@ impl Calculo {
 }
 
 /// Número sin ceros sobrantes («25», «0,7», «0,26»).
-fn corto(v: Decimal) -> String {
+pub(crate) fn corto(v: Decimal) -> String {
     let n = v.normalize();
     num(n, n.scale())
 }
@@ -1914,6 +1953,34 @@ fn aplicar_comunidad(b: &Baremo, e: &Expediente, l: &mut Vec<Linea>, avisos: &mu
             ));
         }
         None => {}
+    }
+    if e.modificacion && !e.existente {
+        avisos.push(format!(
+            "Modificación de una instalación ya registrada: aporte el nº de expediente anterior. {}",
+            match e.disciplina {
+                Disciplina::Rite => "Memoria o proyecto según la potencia de la instalación tras la reforma (RITE art. 15); en Madrid, mismo trámite ante la EICI (Orden 9343/2003). Ingeniería lo confirma.",
+                Disciplina::Pci => "Se documenta lo modificado y se actualiza el registro; confirme con ingeniería si el cambio pasa de memoria a proyecto.",
+            }
+        ));
+    }
+    if e.existente {
+        match e.comunidad {
+            Comunidad::Andalucia => {
+                // Tarifa 7.4: la regularización paga el doble de la tasa
+                for x in l.iter_mut().filter(|x| x.resumen.starts_with(prefijo)) {
+                    x.precio *= Decimal::TWO;
+                    x.resumen.push_str(", regularización ×2 (tarifa 7.4)");
+                }
+            }
+            Comunidad::Aragon => avisos.push(
+                "Aragón, instalación existente: regularización con acta de inspección de una OCA (C0051) y memoria de regularización."
+                    .into(),
+            ),
+            _ => avisos.push(format!(
+                "Instalación existente (regularización) en {}: confirme requisitos y tasa.",
+                reglas.nombre
+            )),
+        }
     }
     if e.comunidad == Comunidad::Andalucia {
         avisos.push(
