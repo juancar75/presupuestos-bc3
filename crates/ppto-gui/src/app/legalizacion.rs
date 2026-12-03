@@ -888,6 +888,11 @@ impl Aplicacion {
                                     ui.checkbox(&mut v.e.pci_inspeccionable, "Memoria inspeccionable").on_hover_text(
                                         "La EICI la inspecciona antes del registro (tarifa de proyecto y visita) si la instalación aumenta la superficie de sectorización o los recorridos de evacuación, es un almacén (Res. 14/11/2014), o es detección y alarma de escaleras, presión diferencial, extinción de campanas, cortinas de agua en caja escénica o control de humos (Res. 11/04/2019)",
                                     );
+                                    ui.end_row();
+                                    ui.checkbox(&mut v.e.pci_campana, "Campana de cocina");
+                                    ui.checkbox(&mut v.e.pci_humos, "Control de humos");
+                                    ui.checkbox(&mut v.e.pci_compensa, "Compensa sector o recorridos")
+                                        .on_hover_text("Aumenta la superficie de sectorización o los recorridos de evacuación (Res. 14/11/2014)");
                                 }
                             }
                         }
@@ -978,6 +983,7 @@ impl Aplicacion {
                         );
                         ui.end_row();
                         ui.checkbox(&mut v.e.repercutir, "Repercutir tasas, EICI y visado");
+                        ui.checkbox(&mut v.e.existente, "Instalación existente (regularización)");
                         if v.e.documento == Documento::Proyecto {
                             ui.checkbox(&mut v.e.visar, "Visar el proyecto")
                                 .on_hover_text("Si no, declaración responsable del técnico (admitida en Madrid): sin derechos de visado");
@@ -1177,17 +1183,35 @@ fn modo_sencillo(
                         .on_hover_text("La del Catastro: la que figura en la ficha del inmueble");
                     ui.add(egui::TextEdit::singleline(&mut v.superficie).desired_width(90.0));
                     ui.end_row();
+                    ui.label("¿Es nueva o ya existía?");
+                    ui.horizontal(|ui| {
+                        ui.radio_value(&mut v.e.existente, false, "Nueva o reformada ahora");
+                        ui.radio_value(&mut v.e.existente, true, "Ya existía sin legalizar (regularización)");
+                    });
+                    ui.end_row();
                     ui.label("¿Qué hay instalado?");
                     ui.vertical(|ui| {
-                        ui.checkbox(&mut v.e.pci_bie, "Bocas de incendio (manguera en armario rojo)");
-                        if v.e.pci_bie {
-                            ui.checkbox(&mut v.e.pci_bie_unica_25, "    Solo una, de 25 mm");
-                        }
-                        ui.checkbox(&mut v.e.pci_deteccion, "Detectores en el techo, pulsadores y sirenas");
                         ui.checkbox(
-                            &mut v.e.presion_diferencial,
-                            "Escalera presurizada (ventilador que mete aire en la escalera)",
+                            &mut v.e.pci_solo_basicos,
+                            "Solo extintores, mantas ignífugas, luces de emergencia o carteles",
                         );
+                        if !v.e.pci_solo_basicos {
+                            ui.checkbox(&mut v.e.pci_bie, "Bocas de incendio (manguera en armario rojo)");
+                            if v.e.pci_bie {
+                                ui.checkbox(&mut v.e.pci_bie_unica_25, "    Solo una, de 25 mm");
+                            }
+                            ui.checkbox(&mut v.e.pci_deteccion, "Detectores en el techo, pulsadores y sirenas");
+                            ui.checkbox(
+                                &mut v.e.presion_diferencial,
+                                "Escalera presurizada (ventilador que mete aire en la escalera)",
+                            );
+                            ui.checkbox(&mut v.e.pci_campana, "Extinción automática en la campana de la cocina");
+                            ui.checkbox(&mut v.e.pci_humos, "Extracción de humos (garaje cerrado, atrio o gran comercio)");
+                            ui.checkbox(
+                                &mut v.e.pci_compensa,
+                                "Se pone para ampliar un sector o alargar recorridos de evacuación (lo dice el proyecto de arquitectura)",
+                            );
+                        }
                     });
                     ui.end_row();
                 }
@@ -1199,6 +1223,45 @@ fn modo_sencillo(
                         ui.add(egui::TextEdit::singleline(&mut v.potencia_calor).desired_width(70.0));
                         ui.label("frío");
                         ui.add(egui::TextEdit::singleline(&mut v.potencia_frio).desired_width(70.0));
+                    });
+                    ui.end_row();
+                    ui.label("¿Es nueva o ya existía?");
+                    ui.horizontal(|ui| {
+                        ui.radio_value(&mut v.e.existente, false, "Nueva o reformada ahora");
+                        ui.radio_value(&mut v.e.existente, true, "Ya existía sin legalizar");
+                    });
+                    ui.end_row();
+                    if v.tipo == Some(TipoEdificio::Viviendas) {
+                        ui.label("Nº de viviendas");
+                        ui.add(egui::DragValue::new(&mut v.e.viviendas).range(1..=999));
+                        ui.end_row();
+                        ui.label("");
+                        ui.checkbox(&mut v.e.sala_maquinas, "Hay sala de calderas o de máquinas común");
+                        ui.end_row();
+                    }
+                    ui.label("Equipos");
+                    ui.vertical(|ui| {
+                        ui.checkbox(&mut v.e.primario_frio, "Enfriadora con circuito de agua fría");
+                        let mut gas = v.e.circuitos_rsif > 0;
+                        if ui
+                            .checkbox(&mut gas, "Aire acondicionado o bomba de calor con gas (split, VRF, conductos)")
+                            .changed()
+                        {
+                            v.e.circuitos_rsif = u32::from(gas);
+                        }
+                        if gas {
+                            ui.horizontal(|ui| {
+                                ui.label("    Gas:");
+                                for (r, n) in [
+                                    (Refrigerante::A2l, "R-32"),
+                                    (Refrigerante::L1, "R-410A u otro no inflamable"),
+                                    (Refrigerante::L3, "R-290 (propano)"),
+                                    (Refrigerante::L2, "Amoniaco"),
+                                ] {
+                                    ui.radio_value(&mut v.e.refrigerante, r, n);
+                                }
+                            });
+                        }
                     });
                     ui.end_row();
                 }
@@ -1240,6 +1303,20 @@ fn modo_sencillo(
             ui.end_row();
         });
 
+    // Nº de sistemas PCI (cambia la tarifa de la EICI)
+    if v.e.disciplina == Disciplina::Pci {
+        let n = [
+            v.e.pci_bie,
+            v.e.pci_deteccion,
+            v.e.presion_diferencial,
+            v.e.pci_campana,
+            v.e.pci_humos,
+        ]
+        .iter()
+        .filter(|x| **x)
+        .count();
+        v.e.instalaciones_pci = u32::try_from(n.max(1)).unwrap_or(1);
+    }
     // El programa decide el documento
     let mut e = v.expediente();
     let exigido = match e.disciplina {

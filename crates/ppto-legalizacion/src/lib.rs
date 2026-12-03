@@ -843,6 +843,22 @@ pub struct Expediente {
     #[serde(default)]
     pub pci_bie_unica_25: bool,
     pub pci_deteccion: bool,
+    /// PCI: solo extintores, mantas ignífugas, alumbrado de emergencia o
+    /// señalización (en varias comunidades, sin expediente de registro).
+    #[serde(default)]
+    pub pci_solo_basicos: bool,
+    /// PCI: la instalación compensa (aumenta superficie de sector o
+    /// recorridos de evacuación), extinción de campana de cocina o control
+    /// de humos: en Madrid, memoria inspeccionable.
+    #[serde(default)]
+    pub pci_compensa: bool,
+    #[serde(default)]
+    pub pci_campana: bool,
+    #[serde(default)]
+    pub pci_humos: bool,
+    /// Instalación existente (regularización), no nueva.
+    #[serde(default)]
+    pub existente: bool,
     /// Justificación RITE (memorias RITE y proyectos de otro técnico; en los
     /// proyectos propios va en la redacción).
     pub justificar_rite: bool,
@@ -913,6 +929,11 @@ impl Expediente {
             uso_pci: UsoPci::Otro,
             pci_bie: false,
             pci_bie_unica_25: false,
+            pci_solo_basicos: false,
+            pci_compensa: false,
+            pci_campana: false,
+            pci_humos: false,
+            existente: false,
             pci_deteccion: false,
             justificar_rite: disciplina == Disciplina::Rite && documento == Documento::Memoria,
             circuitos_rsif: 0,
@@ -1002,6 +1023,17 @@ impl Expediente {
         }
         if self.presion_diferencial {
             v.push("sistema de presión diferencial para escalera protegida (Res. 11/04/2019)".to_owned());
+        }
+        if self.pci_compensa {
+            v.push(
+                "aumenta la superficie de sectorización o los recorridos de evacuación (Res. 14/11/2014)".to_owned(),
+            );
+        }
+        if self.pci_campana {
+            v.push("extinción de campana de cocina (Res. 11/04/2019)".to_owned());
+        }
+        if self.pci_humos {
+            v.push("control de humos (Res. 11/04/2019)".to_owned());
         }
         v
     }
@@ -1916,6 +1948,25 @@ fn aplicar_comunidad(b: &Baremo, e: &Expediente, l: &mut Vec<Linea>, avisos: &mu
             ));
         }
         None => {}
+    }
+    if e.existente {
+        match e.comunidad {
+            Comunidad::Andalucia => {
+                // Tarifa 7.4: la regularización paga el doble de la tasa
+                for x in l.iter_mut().filter(|x| x.resumen.starts_with(prefijo)) {
+                    x.precio *= Decimal::TWO;
+                    x.resumen.push_str(", regularización ×2 (tarifa 7.4)");
+                }
+            }
+            Comunidad::Aragon => avisos.push(
+                "Aragón, instalación existente: regularización con acta de inspección de una OCA (C0051) y memoria de regularización."
+                    .into(),
+            ),
+            _ => avisos.push(format!(
+                "Instalación existente (regularización) en {}: confirme requisitos y tasa.",
+                reglas.nombre
+            )),
+        }
     }
     if e.comunidad == Comunidad::Andalucia {
         avisos.push(

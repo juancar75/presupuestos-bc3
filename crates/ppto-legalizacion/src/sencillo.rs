@@ -145,6 +145,21 @@ pub fn sencillo(b: &Baremo, e: &Expediente, tipo: Option<TipoEdificio>) -> Senci
             &mut motivos,
         );
     }
+    if e.disciplina == Disciplina::Pci && e.pci_solo_basicos {
+        sube(
+            Semaforo::Naranja,
+            "Solo extintores, mantas, alumbrado o señalización: en varias comunidades no hay expediente de registro, solo memoria y certificado de la instaladora (Aragón: Orden PEJ/1456/2025, anexo II, tabla 1, nota 4). Confirme con ingeniería antes de ofertar una legalización.".into(),
+            &mut motivos,
+        );
+    }
+    if e.disciplina == Disciplina::Rite && e.circuitos_rsif > 0 {
+        sube(
+            Semaforo::Naranja,
+            "Hay equipos con gas refrigerante: ingeniería revisa los circuitos y el registro frigorífico (RSIF)."
+                .into(),
+            &mut motivos,
+        );
+    }
     if e.pem.is_zero() {
         sube(
             Semaforo::Naranja,
@@ -190,8 +205,13 @@ pub fn sencillo(b: &Baremo, e: &Expediente, tipo: Option<TipoEdificio>) -> Senci
         Disciplina::Pci => "protección contra incendios",
         Disciplina::Rite => "climatización y calefacción",
     };
+    let nueva = if e.existente {
+        " existente (regularización)"
+    } else {
+        ""
+    };
     let frase = format!(
-        "Legalización de {disciplina} en {que}{tamano} ({}): {doc}{inspeccion}. Tasas, EICI u OCA y visado: {} €. Importe de la partida: {} €.",
+        "Legalización{nueva} de {disciplina} en {que}{tamano} ({}): {doc}{inspeccion}. Tasas, EICI u OCA y visado: {} €. Importe de la partida: {} €.",
         reglas.nombre,
         eur(c.repercutidos),
         eur(c.total())
@@ -222,6 +242,40 @@ mod pruebas {
         assert!(s.frase.contains("proyecto con inspección de la EICI"), "{}", s.frase);
         assert!(s.frase.contains("colegio"));
         assert!(s.semaforo <= Semaforo::Naranja);
+    }
+
+    #[test]
+    fn casuistica_inspeccionable_basicos_y_regularizacion() {
+        let b = Baremo {
+            anio: 2026,
+            ..Baremo::ejemplo(2026)
+        };
+        let mut e = Expediente::nuevo(Disciplina::Pci, Documento::Memoria, dec!(8000));
+        TipoEdificio::Restaurante.aplicar(&mut e);
+        e.superficie = dec!(200);
+        e.pci_campana = true;
+        assert!(e.inspeccion_memoria().iter().any(|m| m.contains("campana")));
+        e.pci_campana = false;
+        e.pci_solo_basicos = true;
+        let s = sencillo(&b, &e, Some(TipoEdificio::Restaurante));
+        assert_eq!(s.semaforo, Semaforo::Naranja);
+        assert!(s.motivos.iter().any(|m| m.contains("expediente")));
+        // Regularización en Andalucía: tasa doble
+        e.pci_solo_basicos = false;
+        e.existente = true;
+        e.repercutir = true;
+        e.comunidad = Comunidad::Andalucia;
+        let c = calcular(&b, &e);
+        let t = c
+            .lineas()
+            .find(|l| l.resumen.starts_with("Tasa de registro PCI"))
+            .unwrap();
+        assert_eq!(t.importe(), dec!(38.52));
+        assert!(
+            sencillo(&b, &e, Some(TipoEdificio::Restaurante))
+                .frase
+                .contains("regularización")
+        );
     }
 
     #[test]
