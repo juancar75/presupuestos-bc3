@@ -3170,7 +3170,7 @@ mod tests {
                 .find(|l| l.resumen.starts_with("Tasa de registro PCI"))
                 .unwrap()
                 .importe(),
-            dec!(155.59)
+            dec!(19.26)
         );
         assert!(c.lineas().all(|l| !l.resumen.starts_with("EICI")));
         assert!(c.avisos.iter().any(|a| a.contains("7.2")));

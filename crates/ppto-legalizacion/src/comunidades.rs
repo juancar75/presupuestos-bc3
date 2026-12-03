@@ -106,12 +106,14 @@ impl Comunidad {
                 presenta_pci: "El titular o el técnico del certificado general como representante, en DIGITA (comunicación E0011)",
                 presenta_rite: "La empresa instaladora, en DIGITA (la baja, el titular)",
                 eici: false,
-                inspeccion_pci: Inspeccion::AConfirmar,
+                // No industrial: sin inspección inicial (solo industriales
+                // fuera de los supuestos simplificados); periódica cada 10 años
+                inspeccion_pci: Inspeccion::No,
                 inspeccion_rite: Inspeccion::Mas70kW,
                 visado_obligatorio_pci: true,
                 norma_pci: "Orden PEJ/1456/2025 (BOA 05/11/2025): art. 9.1 pág. 12; anexo II, tabla 1, pág. 30-32",
                 norma_rite: "Trámite 39 de DIGITA: memoria C0006 de 5 a 70 kW; proyecto visado y OCA inicial (C0010a) por encima",
-                pendiente: "Si la OCA inicial (C0050) se exige también en PCI no industrial; importes de la tasa 14 (tarifas 02.1 y 02.2)",
+                pendiente: "Importes de la tasa 14 (tarifas 02.1 y 02.2). Solo extintores, mantas, señalización o alumbrado: sin expediente (memoria y certificados al titular). Inspección periódica cada 10 años en docente o administrativo ≥ 2.000 m², comercial, pública concurrencia o aparcamiento ≥ 500 m², hospitalario y residencial público",
             },
             Self::CastillaLaMancha => Reglas {
                 nombre: "Castilla-La Mancha",
@@ -130,12 +132,12 @@ impl Comunidad {
                 presenta_pci: "Comunicación de puesta en funcionamiento ante la Junta (Decreto 59/2005 y Orden de 5/03/2013)",
                 presenta_rite: "Comunicación de puesta en funcionamiento ante la Junta (Decreto 59/2005)",
                 eici: false,
-                inspeccion_pci: Inspeccion::AConfirmar,
+                inspeccion_pci: Inspeccion::No,
                 inspeccion_rite: Inspeccion::AConfirmar,
                 visado_obligatorio_pci: false,
                 norma_pci: "Decreto 59/2005; Orden de 5/03/2013 (fichas PCI: Res. 23/05/2024, BOJA n.º 102); tasa 7.2.10",
                 norma_rite: "Decreto 59/2005; tasa 7.2.3",
-                pendiente: "Si la tarifa 7.2 ya es exigible; qué línea de la 7.2.10 aplica a uso CTE; criterios de proyecto",
+                pendiente: "Si la tarifa 7.2 ya es exigible; criterios de proyecto. PCI no industrial: línea 7.2.10.1 «establecimientos regulados por el CTE» (Ley 10/2021, art. 44); las de sin/con proyecto, para industriales",
             },
             Self::Cataluna => Reglas {
                 nombre: "Cataluña",
@@ -296,13 +298,16 @@ mod pruebas {
     }
 
     #[test]
-    fn tasa_andalucia_suma_bloques_y_tiene_tope() {
+    fn tasa_andalucia_pci_cte_y_rite_con_bloques_y_tope() {
         let t = tasas(Comunidad::Andalucia, 2027, None).unwrap();
         assert_eq!(t.anio, 2026, "la más reciente que no pase del año");
-        let p = t.pci.unwrap().proyecto.unwrap();
-        assert_eq!(p.importe(dec!(1500)), Some(dec!(66.43)));
-        assert_eq!(p.importe(dec!(60000)), Some(dec!(155.59)));
-        assert_eq!(p.importe(dec!(500000)), Some(dec!(212.24)));
+        // PCI no industrial: tarifa única 7.2.10.1
+        assert_eq!(t.pci.unwrap().proyecto.unwrap().importe(dec!(60000)), Some(dec!(19.26)));
+        // RITE con proyecto: 66,43 + 12,10 por cada 10.000 € sobre 5.000, tope 424,48
+        let p = t.rite.unwrap().proyecto.unwrap();
+        assert_eq!(p.importe(dec!(4000)), Some(dec!(66.43)));
+        assert_eq!(p.importe(dec!(90000)), Some(dec!(175.33)));
+        assert_eq!(p.importe(dec!(900000)), Some(dec!(424.48)));
         assert!(tasas(Comunidad::Andalucia, 2025, None).is_none());
     }
 
