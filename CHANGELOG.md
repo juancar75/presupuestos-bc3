@@ -5,6 +5,8 @@ versionado [semántico](https://semver.org/lang/es/).
 
 ## [Sin publicar]
 
+## [0.1.0-alpha.87] - 2026-12-03
+
 ### Añadido
 - **Legalización paso a paso**: arriba de la ventana, cada paso (uso, documento exigido, inspección inicial, PEM, horas, desplazamientos, tasa/EICI/visado, documentación, resultado) con su estado, el porqué y la norma con página; botón para pasar a proyecto o memoria. PCI docente con todas las condiciones de la tabla 1.1 del DB SI 4. Una sola BIE de 25 mm admite memoria. Visado opcional (declaración responsable).
 
