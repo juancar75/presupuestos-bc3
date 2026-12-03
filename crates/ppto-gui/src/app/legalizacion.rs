@@ -853,7 +853,9 @@ impl Aplicacion {
                                     .on_hover_text("En edificios de viviendas, la EICI va por potencia en vez de por nº de viviendas");
                                 ui.label("");
                                 ui.end_row();
-                                ui.checkbox(&mut v.e.primario_frio, "Primario frigorífico");
+                                ui.checkbox(&mut v.e.primario_frio, "Primario frigorífico").on_hover_text(
+                                    "El generador es una máquina frigorífica (expansión directa, bomba de calor, VRF o enfriadora): EICI con primario frío, habilitada también en frigoríficas",
+                                );
                                 ui.checkbox(&mut v.e.justificar_rite, "Justificación RITE")
                                     .on_hover_text(
                                         "Por defecto en memorias y en proyectos de otro técnico; en los proyectos propios va en la redacción.",
@@ -1241,12 +1243,22 @@ fn modo_sencillo(
                     }
                     ui.label("Equipos");
                     ui.vertical(|ui| {
-                        ui.checkbox(&mut v.e.primario_frio, "Enfriadora con circuito de agua fría");
-                        let mut gas = v.e.circuitos_rsif > 0;
+                        // Primario frigorífico: el generador es una máquina frigorífica
+                        // (expansión directa o enfriadora) → justificación RSIF y, en
+                        // Madrid, tarifa EICI «con primario frío» (EICI habilitada también
+                        // en frigoríficas).
+                        let mut gas = v.e.primario_frio || v.e.circuitos_rsif > 0;
                         if ui
-                            .checkbox(&mut gas, "Aire acondicionado o bomba de calor con gas (split, VRF, conductos)")
+                            .checkbox(
+                                &mut gas,
+                                "Máquinas frigoríficas: aire acondicionado, bomba de calor, VRF, aerotermia o enfriadora",
+                            )
+                            .on_hover_text(
+                                "Es el «primario frigorífico»: la instalación térmica se alimenta de un circuito de gas refrigerante. Añade la justificación RSIF y el coste de la EICI con primario frío",
+                            )
                             .changed()
                         {
+                            v.e.primario_frio = gas;
                             v.e.circuitos_rsif = u32::from(gas);
                         }
                         if gas {
