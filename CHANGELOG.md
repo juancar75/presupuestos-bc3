@@ -5,6 +5,9 @@ versionado [semántico](https://semver.org/lang/es/).
 
 ## [Sin publicar]
 
+### Seguridad
+- calamine 0.38 → 0.39 (RUSTSEC-2026-0628: un .xls/.xlsb/.ods manipulado podía colgar el programa al leerlo).
+
 ### Cambiado
 - **Legalización**: el PEM de la instalación se ve siempre arriba, con dos opciones: del presupuesto (capítulos marcados) o forzado a mano, para ofrecer la legalización aparte. En PCI ya no aparece nada de RITE ni de frigoríficas (RSIF, registro frigorífico, circuito primario), ni en la ventana ni en el cálculo.
 
