@@ -12,8 +12,8 @@ use eframe::egui::{self, Color32, RichText};
 use ppto_core::Decimal;
 use ppto_core::formato::{eur, leer, num};
 use ppto_legalizacion::{
-    Baremo, Baremos, Calculo, Disciplina, Documento, Expediente, Lectura, Refrigerante, RegistroIf, Rol, Tamano, Tipo,
-    Tramo, Uso, UsoPci, aplicar, calcular, capitulos,
+    Baremo, Baremos, Calculo, Disciplina, Documento, EstadoPaso, Expediente, Lectura, Refrigerante, RegistroIf, Rol,
+    Tamano, Tipo, Tramo, Uso, UsoPci, aplicar, calcular, capitulos, pasos,
 };
 use std::path::PathBuf;
 
@@ -593,6 +593,48 @@ impl Aplicacion {
                     }
                     ui.separator();
 
+                    // Paso a paso: qué se ha decidido, por qué y con qué norma
+                    let mut pasar_a = None;
+                    egui::CollapsingHeader::new(RichText::new("Paso a paso").strong())
+                        .id_salt("leg_pasos")
+                        .default_open(true)
+                        .show(ui, |ui| {
+                            let exp = v.expediente();
+                            for p in pasos(&baremo, &exp) {
+                                let (marca, color) = match p.estado {
+                                    EstadoPaso::Hecho => ("✔", Color32::from_rgb(80, 175, 110)),
+                                    EstadoPaso::Revisar => ("⚠", Color32::from_rgb(230, 150, 60)),
+                                    EstadoPaso::Falta => ("✗", Color32::from_rgb(200, 80, 70)),
+                                };
+                                ui.horizontal_wrapped(|ui| {
+                                    ui.label(RichText::new(format!("{marca} {}", p.titulo)).strong().color(color));
+                                    ui.label(&p.detalle);
+                                    if p.titulo.contains("Documento") && p.estado == EstadoPaso::Revisar {
+                                        let otro = match v.e.documento {
+                                            Documento::Memoria => Documento::Proyecto,
+                                            Documento::Proyecto => Documento::Memoria,
+                                        };
+                                        let nombre = if otro == Documento::Proyecto { "proyecto" } else { "memoria" };
+                                        if ui.small_button(format!("Pasar a {nombre}")).clicked() {
+                                            pasar_a = Some(otro);
+                                        }
+                                    }
+                                });
+                                if let Some(n) = &p.norma {
+                                    ui.label(RichText::new(format!("    {n}")).small().weak());
+                                }
+                            }
+                        });
+                    if let Some(d) = pasar_a {
+                        v.e.documento = d;
+                        if d == Documento::Proyecto {
+                            v.e.visitas_obra = baremo.visitas_proyecto;
+                            v.e.pci_inspeccionable = false;
+                        }
+                        v.e.justificar_rite = v.e.justificar_rite_por_defecto();
+                    }
+                    ui.separator();
+
                     // Expediente
                     ui.horizontal(|ui| {
                         ui.label("Disciplina:");
@@ -772,6 +814,11 @@ impl Aplicacion {
                                 ui.checkbox(&mut v.e.presion_diferencial, "Presión diferencial");
                                 ui.end_row();
                                 ui.checkbox(&mut v.e.pci_bie, "BIE").on_hover_text("Cálculo hidráulico");
+                                if v.e.pci_bie {
+                                    ui.checkbox(&mut v.e.pci_bie_unica_25, "una sola de 25 mm").on_hover_text(
+                                        "En Madrid, una única BIE de 25 mm no exige proyecto: memoria y tasa única",
+                                    );
+                                }
                                 ui.checkbox(&mut v.e.pci_deteccion, "Detección")
                                     .on_hover_text("Cálculo de cobertura y de baterías");
                                 if v.e.documento == Documento::Memoria {
@@ -868,6 +915,10 @@ impl Aplicacion {
                         );
                         ui.end_row();
                         ui.checkbox(&mut v.e.repercutir, "Repercutir tasas, EICI y visado");
+                        if v.e.documento == Documento::Proyecto {
+                            ui.checkbox(&mut v.e.visar, "Visar el proyecto")
+                                .on_hover_text("Si no, declaración responsable del técnico (admitida en Madrid): sin derechos de visado");
+                        }
                         ui.end_row();
                     });
                     ui.separator();
