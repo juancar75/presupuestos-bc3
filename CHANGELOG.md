@@ -5,6 +5,8 @@ versionado [semántico](https://semver.org/lang/es/).
 
 ## [Sin publicar]
 
+## [0.1.0-alpha.86] - 2026-12-03
+
 ### Seguridad
 - calamine 0.38 → 0.39 (RUSTSEC-2026-0628: un .xls/.xlsb/.ods manipulado podía colgar el programa al leerlo).
 
