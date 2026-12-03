@@ -1,0 +1,19 @@
+{
+  "comunidad": "Andalucia",
+  "anio": 2026,
+  "fuente": "https://www.juntadeandalucia.es/organismos/economiahaciendayfondoseuropeos/areas/tributos-juego/tributos/paginas/cuotatrib_tasaindustria.html (tarifas 7.2.10 y 7.2.3, Ley 8/2025 de Presupuestos 2026; consultada el 03/12/2026). La Junta avisa de que la tarifa 7.2 no se aplica hasta que se publique la orden que active sus herramientas informáticas. PCI no industrial: tarifa 7.2.10.1 (establecimientos regulados por el CTE); las líneas sin/con proyecto (42,59 / 66,43 + 14,86 por 10.000 €, máx. 212,24) son de industriales.",
+  "modelo": "046",
+  "pci": {
+    "proyecto": { "tramos": [ { "hasta": null, "valor": "19.26" } ] },
+    "memoria": "19.26"
+  },
+  "rite": {
+    "proyecto": {
+      "tramos": [ { "hasta": "5000", "valor": "66.43" } ],
+      "adicional": { "desde": "5000", "importe": "12.10", "cada": "10000", "sumar_ultimo_tramo": true },
+      "maximo": "424.48"
+    },
+    "memoria_vivienda": "21.94",
+    "memoria_otro": "45.77"
+  }
+}

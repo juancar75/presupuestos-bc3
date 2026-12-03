@@ -1,0 +1,18 @@
+{
+  "colegio": "COGITIM (Colegio Oficial de Graduados e Ingenieros Técnicos Industriales de Madrid)",
+  "anio": 2026,
+  "fuente": "https://www.cogitim.es/Default.aspx?Cod=322 (consultada el 03/12/2026; la página no indica año de vigencia). Coeficientes por tramos acumulativos sobre el PEM; la dirección de obra devenga un importe igual al proyecto; importes sin IVA.",
+  "tramos": [
+    { "hasta": "30050", "valor": "0.00255" },
+    { "hasta": "60100", "valor": "0.00216" },
+    { "hasta": "90150", "valor": "0.00178" },
+    { "hasta": "150253", "valor": "0.00153" },
+    { "hasta": "300505", "valor": "0.00127" },
+    { "hasta": "601010", "valor": "0.00102" },
+    { "hasta": "3005060", "valor": "0.00045" },
+    { "hasta": "6010120", "valor": "0.00015" },
+    { "hasta": null, "valor": "0.00005" }
+  ],
+  "minimo_proyecto": "30",
+  "minimo_proyecto_y_direccion": "50"
+}
