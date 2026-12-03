@@ -976,7 +976,9 @@ impl Expediente {
                 _ => {}
             }
         }
-        if let Some(reg) = self.registro_if {
+        if self.disciplina == Disciplina::Rite
+            && let Some(reg) = self.registro_if
+        {
             let mut nivel2 = Vec::new();
             if self.if_kw_sistema > d(30) {
                 nivel2.push(format!("un sistema de {} kW (> 30)", corto(self.if_kw_sistema)));
@@ -1229,7 +1231,7 @@ pub fn referencia(b: &Baremo, e: &Expediente) -> Decimal {
     if e.disciplina == Disciplina::Rite && e.justificar_rite {
         r += redondear(e.pem * b.justif_rite_pct / CIEN, 2).max(b.justif_rite_minimo);
     }
-    if e.circuitos_rsif > 0 {
+    if e.disciplina == Disciplina::Rite && e.circuitos_rsif > 0 {
         let (m, rep) = e.rsif_modelos_repetidos();
         let p_rep = if b.rsif_repetido.is_zero() {
             b.rsif_circuito
@@ -1403,7 +1405,7 @@ fn calcular_sin_revisiones(b: &Baremo, e: &Expediente) -> Calculo {
         }
     }
     let mut rep_if = Vec::new();
-    if e.circuitos_rsif > 0 {
+    if e.disciplina == Disciplina::Rite && e.circuitos_rsif > 0 {
         let (modelos, repetidos) = e.rsif_modelos_repetidos();
         // Los primeros circuitos van en las horas fijas; se descuentan primero
         // de los modelos distintos.
@@ -1438,6 +1440,7 @@ fn calcular_sin_revisiones(b: &Baremo, e: &Expediente) -> Calculo {
             });
         }
         if e.repercutir
+            && e.disciplina == Disciplina::Rite
             && let Some(nivel) = e.registro_if
         {
             let (txt, eici) = match nivel {
@@ -1680,7 +1683,7 @@ fn calcular_sin_revisiones(b: &Baremo, e: &Expediente) -> Calculo {
     }
     if e.pem <= Decimal::ZERO {
         c.avisos
-            .push("El PEM de la disciplina es cero: los honorarios quedan en el mínimo.".into());
+            .push("El PEM de la instalación es cero: los honorarios quedan en el mínimo. Si la legalización va aparte, fuerce el PEM.".into());
     }
 
     c.resumen = format!("Legalización de {} mediante {doc}", e.disciplina.nombre());
@@ -2149,6 +2152,28 @@ mod tests {
         f.if_kw_sistema = dec!(20);
         f.registro_if = Some(RegistroIf::ProyectoConSala);
         assert!(f.avisos_documentacion()[0].contains("basta memoria"));
+    }
+
+    #[test]
+    fn en_pci_no_sale_nada_de_rite_ni_frigorificas() {
+        let mut e = Expediente::nuevo(Disciplina::Pci, Documento::Memoria, dec!(20000));
+        assert!(!e.justificar_rite);
+        // Aunque queden datos térmicos de antes, en PCI no cuentan
+        e.circuitos_rsif = 3;
+        e.registro_if = Some(RegistroIf::ProyectoConSala);
+        e.if_kw_sistema = dec!(50);
+        e.if_primario = true;
+        e.repercutir = true;
+        let c = calcular(&b(), &e);
+        for l in c.lineas() {
+            let r = l.resumen.to_uppercase();
+            assert!(
+                !r.contains("RITE") && !r.contains("RSIF") && !r.contains("FRIGOR"),
+                "{}",
+                l.resumen
+            );
+        }
+        assert!(e.avisos_documentacion().iter().all(|a| !a.contains("frigor")));
     }
 
     #[test]
