@@ -192,6 +192,27 @@ pub(super) struct VentanaLegalizacion {
     sencillo: bool,
     tipo: Option<TipoEdificio>,
     direccion: String,
+    maquina: Maquina,
+    carga: String,
+}
+
+/// Generador frigorífico de la instalación térmica (modo sencillo).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Maquina {
+    Ninguna,
+    ExpansionDirecta,
+    AireAguaMonobloc,
+    AireAguaBibloc,
+}
+
+/// Carga (kg) a partir de la que un sistema entra en el RSIF (art. 2.2 y
+/// 2.3.c): L1 2,5 kg; L2 y L3 0,5 kg; A2L 6 × LII (R-32: 6 × 0,307 = 1,84 kg).
+fn carga_limite(r: Refrigerante) -> Decimal {
+    match r {
+        Refrigerante::L1 => Decimal::new(25, 1),
+        Refrigerante::L2 | Refrigerante::L3 => Decimal::new(5, 1),
+        Refrigerante::A2l => Decimal::new(184, 2),
+    }
 }
 
 impl VentanaLegalizacion {
@@ -238,6 +259,8 @@ impl VentanaLegalizacion {
             sencillo: false,
             tipo: None,
             direccion: String::new(),
+            maquina: Maquina::Ninguna,
+            carga: String::new(),
         };
         v.recargar();
         v.leer_capitulos(p);
@@ -986,6 +1009,7 @@ impl Aplicacion {
                         ui.end_row();
                         ui.checkbox(&mut v.e.repercutir, "Repercutir tasas, EICI y visado");
                         ui.checkbox(&mut v.e.existente, "Instalación existente (regularización)");
+                        ui.checkbox(&mut v.e.modificacion, "Modificación de expediente");
                         if v.e.documento == Documento::Proyecto {
                             ui.checkbox(&mut v.e.visar, "Visar el proyecto")
                                 .on_hover_text("Si no, declaración responsable del técnico (admitida en Madrid): sin derechos de visado");
@@ -1186,10 +1210,7 @@ fn modo_sencillo(
                     ui.add(egui::TextEdit::singleline(&mut v.superficie).desired_width(90.0));
                     ui.end_row();
                     ui.label("¿Es nueva o ya existía?");
-                    ui.horizontal(|ui| {
-                        ui.radio_value(&mut v.e.existente, false, "Nueva o reformada ahora");
-                        ui.radio_value(&mut v.e.existente, true, "Ya existía sin legalizar (regularización)");
-                    });
+                    estado_instalacion(ui, &mut v.e);
                     ui.end_row();
                     ui.label("¿Qué hay instalado?");
                     ui.vertical(|ui| {
@@ -1228,10 +1249,7 @@ fn modo_sencillo(
                     });
                     ui.end_row();
                     ui.label("¿Es nueva o ya existía?");
-                    ui.horizontal(|ui| {
-                        ui.radio_value(&mut v.e.existente, false, "Nueva o reformada ahora");
-                        ui.radio_value(&mut v.e.existente, true, "Ya existía sin legalizar");
-                    });
+                    estado_instalacion(ui, &mut v.e);
                     ui.end_row();
                     if v.tipo == Some(TipoEdificio::Viviendas) {
                         ui.label("Nº de viviendas");
@@ -1241,33 +1259,29 @@ fn modo_sencillo(
                         ui.checkbox(&mut v.e.sala_maquinas, "Hay sala de calderas o de máquinas común");
                         ui.end_row();
                     }
-                    ui.label("Equipos");
+                    ui.label("Máquina de frío o bomba de calor");
                     ui.vertical(|ui| {
-                        // Primario frigorífico: solo cuando el gas refrigerante recorre el
-                        // edificio (expansión directa). En las máquinas aire-agua
-                        // (aerotermia, enfriadora) el gas no sale de la máquina: no hay.
-                        let mut gas = v.e.primario_frio;
-                        if ui
-                            .checkbox(
-                                &mut gas,
-                                "Gas refrigerante por el edificio: split, multisplit, conductos o VRF",
-                            )
-                            .on_hover_text(
-                                "Es el «primario frigorífico» (expansión directa): añade la justificación RSIF y la tarifa de la EICI con primario frío",
-                            )
-                            .changed()
-                        {
-                            v.e.primario_frio = gas;
-                            v.e.circuitos_rsif = u32::from(gas);
+                        for (m, n, ayuda) in [
+                            (Maquina::Ninguna, "Ninguna (solo caldera, radiadores…)", ""),
+                            (
+                                Maquina::ExpansionDirecta,
+                                "Gas por el edificio: split, multisplit, conductos o VRF",
+                                "Sistema no compacto: la instaladora hace el circuito de gas",
+                            ),
+                            (
+                                Maquina::AireAguaMonobloc,
+                                "Aire-agua compacta: aerotermia monobloc o enfriadora",
+                                "Circuito primario compacto y secundario solo de agua; el instalador no toca el gas",
+                            ),
+                            (
+                                Maquina::AireAguaBibloc,
+                                "Aerotermia bibloc (tubería de gas entre unidad exterior e interior)",
+                                "La instaladora hace el circuito de gas: como un split",
+                            ),
+                        ] {
+                            ui.radio_value(&mut v.maquina, m, n).on_hover_text(ayuda);
                         }
-                        ui.label(
-                            RichText::new(
-                                "La bomba de calor aire-agua (aerotermia) y la enfriadora no tienen primario frigorífico: el gas no sale de la máquina.",
-                            )
-                            .small()
-                            .weak(),
-                        );
-                        if gas {
+                        if v.maquina != Maquina::Ninguna {
                             ui.horizontal(|ui| {
                                 ui.label("    Gas:");
                                 for (r, n) in [
@@ -1278,6 +1292,10 @@ fn modo_sencillo(
                                 ] {
                                     ui.radio_value(&mut v.e.refrigerante, r, n);
                                 }
+                            });
+                            ui.horizontal(|ui| {
+                                ui.label("    Carga de gas del mayor sistema (kg, placa del equipo):");
+                                ui.add(egui::TextEdit::singleline(&mut v.carga).desired_width(60.0));
                             });
                         }
                     });
@@ -1321,6 +1339,57 @@ fn modo_sencillo(
             ui.end_row();
         });
 
+    // RSIF del generador frigorífico (RITE)
+    let mut nota_rsif: Option<(Semaforo, String)> = None;
+    if v.e.disciplina == Disciplina::Rite {
+        let carga = leer(&v.carga);
+        let limite = carga_limite(v.e.refrigerante);
+        let supera = carga.map(|c| c >= limite);
+        match v.maquina {
+            Maquina::Ninguna => {
+                v.e.primario_frio = false;
+                v.e.circuitos_rsif = 0;
+            }
+            Maquina::ExpansionDirecta | Maquina::AireAguaBibloc => {
+                v.e.primario_frio = supera != Some(false);
+                v.e.circuitos_rsif = u32::from(supera != Some(false));
+                nota_rsif = match supera {
+                    None => Some((
+                        Semaforo::Naranja,
+                        format!(
+                            "Falta la carga de gas: con {} kg o más el circuito entra en el RSIF (primario frigorífico).",
+                            texto(limite)
+                        ),
+                    )),
+                    Some(true) => Some((
+                        Semaforo::Verde,
+                        "Primario frigorífico (RSIF, circuito no compacto): justificación RSIF y EICI con primario frío; en climatización se presenta con el RITE (RSIF art. 21.5).".into(),
+                    )),
+                    Some(false) => Some((
+                        Semaforo::Verde,
+                        format!(
+                            "Carga por debajo de {} kg: el RSIF solo pide certificado y manual al titular (art. 2.2 y 21.6); sin primario frigorífico en el registro.",
+                            texto(limite)
+                        ),
+                    )),
+                };
+            }
+            Maquina::AireAguaMonobloc => {
+                v.e.primario_frio = false;
+                v.e.circuitos_rsif = 0;
+                nota_rsif = match supera {
+                    Some(false) => Some((
+                        Semaforo::Verde,
+                        "Equipo compacto por debajo de la carga límite: fuera del RSIF (art. 2.3.c).".into(),
+                    )),
+                    _ => Some((
+                        Semaforo::Naranja,
+                        "Aire-agua compacta: circuito primario compacto con secundario de agua; si supera la carga límite va con la memoria de la IF-20 (RSIF art. 2.5): ingeniería lo añade.".into(),
+                    )),
+                };
+            }
+        }
+    }
     // Nº de sistemas PCI (cambia la tarifa de la EICI)
     if v.e.disciplina == Disciplina::Pci {
         let n = [
@@ -1355,7 +1424,12 @@ fn modo_sencillo(
     e.pci_inspeccionable = v.e.pci_inspeccionable;
     e.repercutir = true;
 
-    let r = ppto_legalizacion::sencillo(baremo, &e, v.tipo);
+    let mut r = ppto_legalizacion::sencillo(baremo, &e, v.tipo);
+    if let Some((sem, m)) = nota_rsif {
+        r.semaforo = r.semaforo.max(sem);
+        r.motivos.retain(|x| !x.contains("gas refrigerante"));
+        r.motivos.push(m);
+    }
     ui.add_space(8.0);
     let (marca, color, que) = match r.semaforo {
         Semaforo::Verde => ("●", Color32::from_rgb(80, 175, 110), "Se puede ofertar"),
@@ -1404,4 +1478,31 @@ fn modo_sencillo(
         crear = Some((e.disciplina, calcular(baremo, &e)));
     }
     crear
+}
+
+/// Nueva, modificación de un expediente registrado o existente sin legalizar.
+fn estado_instalacion(ui: &mut egui::Ui, e: &mut Expediente) {
+    ui.vertical(|ui| {
+        if ui.radio(!e.existente && !e.modificacion, "Nueva").clicked() {
+            e.existente = false;
+            e.modificacion = false;
+        }
+        if ui
+            .radio(
+                e.modificacion && !e.existente,
+                "Modificación o ampliación de una ya registrada (tenga a mano el nº de expediente)",
+            )
+            .clicked()
+        {
+            e.existente = false;
+            e.modificacion = true;
+        }
+        if ui
+            .radio(e.existente, "Ya existía sin legalizar (regularización)")
+            .clicked()
+        {
+            e.existente = true;
+            e.modificacion = false;
+        }
+    });
 }

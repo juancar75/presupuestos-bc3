@@ -859,6 +859,10 @@ pub struct Expediente {
     /// Instalación existente (regularización), no nueva.
     #[serde(default)]
     pub existente: bool,
+    /// Modificación (reforma o ampliación) de una instalación ya
+    /// registrada: se aporta el nº de expediente anterior.
+    #[serde(default)]
+    pub modificacion: bool,
     /// Justificación RITE (memorias RITE y proyectos de otro técnico; en los
     /// proyectos propios va en la redacción).
     pub justificar_rite: bool,
@@ -934,6 +938,7 @@ impl Expediente {
             pci_campana: false,
             pci_humos: false,
             existente: false,
+            modificacion: false,
             pci_deteccion: false,
             justificar_rite: disciplina == Disciplina::Rite && documento == Documento::Memoria,
             circuitos_rsif: 0,
@@ -1948,6 +1953,15 @@ fn aplicar_comunidad(b: &Baremo, e: &Expediente, l: &mut Vec<Linea>, avisos: &mu
             ));
         }
         None => {}
+    }
+    if e.modificacion && !e.existente {
+        avisos.push(format!(
+            "Modificación de una instalación ya registrada: aporte el nº de expediente anterior. {}",
+            match e.disciplina {
+                Disciplina::Rite => "Memoria o proyecto según la potencia de la instalación tras la reforma (RITE art. 15); en Madrid, mismo trámite ante la EICI (Orden 9343/2003). Ingeniería lo confirma.",
+                Disciplina::Pci => "Se documenta lo modificado y se actualiza el registro; confirme con ingeniería si el cambio pasa de memoria a proyecto.",
+            }
+        ));
     }
     if e.existente {
         match e.comunidad {

@@ -323,6 +323,28 @@ La ventana de legalización calcula la partida de un expediente con el baremo pr
 
 - **Editar el baremo**: horas por tarea, costes por perfil, viajes y tablas. Las memorias tienen su propia visita a obra y su propia jornada (0 = sin redondeo a jornadas).
 - **Modo sencillo o experto** (arriba de la ventana; se recuerda). El **sencillo** es para quien no es ingeniero: qué hay que legalizar (incendios o climatización), dónde (comunidad y dirección o referencia catastral), qué es el edificio (colegio, oficina, tienda, restaurante, hotel, residencia, garaje, viviendas, almacén), la superficie del Catastro o la potencia de los equipos, qué hay instalado (bocas de incendio, detectores, escalera presurizada) y el importe de la instalación. El programa elige memoria o proyecto, dice en una frase qué se legaliza y cuánto cuesta, y pone un **semáforo**: verde, se puede ofertar; naranja, se oferta pero queda para revisión (con el motivo); rojo, consultar con ingeniería (almacenes y naves, incendios en viviendas, faltan datos) y no deja crear la partida. Casuística que pregunta: **nueva o existente** (regularización: en Andalucía la tasa se paga doble, tarifa 7.4; en Aragón hace falta acta de OCA de regularización); en incendios, **solo extintores, mantas, luces de emergencia o carteles** (en varias comunidades sin expediente: queda en naranja), **campana de cocina**, **extracción de humos** y si **amplía un sector o alarga recorridos de evacuación** (en Madrid, memoria inspeccionable); el nº de sistemas lo cuenta solo. En climatización: **nº de viviendas** y **sala de máquinas** (si es edificio de viviendas), **gas refrigerante por el edificio** (split, multisplit, conductos o VRF: es el **primario frigorífico**, que añade la justificación RSIF y la tarifa EICI «con primario frío»; la bomba de calor aire-agua y la enfriadora no lo tienen) con su refrigerante (R-32, R-410A, R-290, amoniaco; la parte frigorífica queda en naranja para ingeniería). No enseña horas, perfiles ni márgenes. El **experto** es la ventana completa, con las mismas casillas.
+- **Itinerario del modo sencillo**:
+    1. ¿Qué se legaliza? Incendios o climatización.
+    2. ¿Dónde? Comunidad y dirección o referencia catastral.
+    3. ¿Qué es el edificio? (colegio, oficina, tienda, restaurante, hotel, residencia, garaje, viviendas, almacén).
+    4. Incendios: superficie del Catastro → nueva, modificación o regularización → qué hay instalado. Climatización: potencia de calor y frío → nueva, modificación o regularización → viviendas y sala de máquinas (si es edificio de viviendas) → máquina de frío y su gas y carga.
+    5. Importe de la instalación (del presupuesto o a mano).
+    6. Resultado: frase con documento, inspección, tasas y precio, y semáforo.
+- **Casuística que resuelve**:
+
+    | Situación | Qué decide el programa |
+    | --- | --- |
+    | Incendios, el uso no alcanza la tabla 1.1 del DB SI 4 | Memoria (Madrid, Orden 12/03/2014 art. 4.2) |
+    | Incendios, el uso la alcanza o hay BIE (salvo una sola de 25 mm) | Proyecto con inspección de la EICI |
+    | Escalera presurizada, campana, humos, amplía sector o recorridos | Memoria inspeccionable (Res. 14/11/2014 y 11/04/2019) |
+    | Solo extintores, mantas, luces o carteles | Naranja: en varias comunidades sin expediente |
+    | Almacén o nave; incendios en viviendas; faltan datos | Rojo: consultar con ingeniería |
+    | Climatización de 5 a 70 kW / más de 70 kW | Memoria / proyecto (RITE art. 15) |
+    | Split, multisplit, conductos, VRF o aerotermia bibloc con carga ≥ límite (L1 2,5 kg; L2 y L3 0,5 kg; R-32 1,84 kg) | Primario frigorífico: justificación RSIF y EICI con primario frío (RSIF art. 2.2 y 21.5) |
+    | Lo mismo por debajo del límite | Sin primario: certificado y manual al titular (RSIF art. 21.6) |
+    | Aerotermia monobloc o enfriadora (compacta, secundario de agua) | Sin primario frigorífico; si supera la carga, memoria IF-20 (RSIF art. 2.5): naranja |
+    | Modificación de una instalación registrada | Nº de expediente anterior; documento según la instalación resultante: naranja |
+    | Instalación existente sin legalizar | Regularización: tasa doble en Andalucía (7.4), acta de OCA en Aragón (C0051) |
 - **Comunidad**: Madrid, Aragón, Castilla-La Mancha, Andalucía, Cataluña o País Vasco. Decide quién presenta y dónde (EICI en Madrid, DIGITA en Aragón, sede o eDICE-Térmicas en Castilla-La Mancha, Canal Empresa en Cataluña…), si hay inspección inicial de OCA y las **tasas públicas del año**, que van en el programa con su fuente (`datos/tasas/<comunidad>-<año>.json`). Una tasa nueva antes de la siguiente versión: deje el fichero en la carpeta `tasas` junto a `legalizacion.json` y manda sobre el incluido. Fuera de Madrid no hay EICI; si hace falta OCA, el programa avisa para añadir su tarifa. En Aragón el visado es obligatorio. La mano de obra y el baremo propio no cambian con la comunidad.
 - **Paso a paso** (arriba de la ventana): cada paso con ✔ hecho, ⚠ revisar o ✗ falta, por qué y con qué norma y página. PCI: uso y superficie construida (la del Catastro) → documento exigido (Orden de 12/03/2014, art. 4, y DB SI 4, tabla 1.1; en docente: alarma > 1.000 m², BIE y detección en riesgo alto > 2.000 m², detección en todo > 5.000 m², hidrante de 5.000 a 10.000 m²) con botón «Pasar a proyecto/memoria» → inspección inicial de la EICI (con proyecto, siempre; art. 9) → PEM → horas → desplazamientos → tasa, EICI y visado → documentación del expediente (art. 5.1) → resultado.
 - **Una sola BIE de 25 mm**: en Madrid basta memoria y tasa única.
