@@ -835,6 +835,9 @@ pub struct Expediente {
     pub uso_pci: UsoPci,
     /// PCI: hay BIE (cálculo hidráulico) y detección (cobertura y baterías).
     pub pci_bie: bool,
+    /// PCI: una sola BIE de 25 mm (en Madrid basta memoria y tasa única).
+    #[serde(default)]
+    pub pci_bie_unica_25: bool,
     pub pci_deteccion: bool,
     /// Justificación RITE (memorias RITE y proyectos de otro técnico; en los
     /// proyectos propios va en la redacción).
@@ -865,6 +868,10 @@ pub struct Expediente {
     pub horas_viaje: Decimal,
     /// Repercutir tasas, EICI y visado (si no, los paga la propiedad).
     pub repercutir: bool,
+    /// Visar el proyecto en el colegio (si no, declaración responsable del
+    /// técnico, admitida en Madrid).
+    #[serde(default = "si")]
+    pub visar: bool,
     /// Rol que factura (instalador por defecto).
     pub rol: Rol,
     /// Rol ingeniería: tamaño del encargo para el margen (`None` = según las horas).
@@ -898,6 +905,7 @@ impl Expediente {
             pci_inspeccionable: false,
             uso_pci: UsoPci::Otro,
             pci_bie: false,
+            pci_bie_unica_25: false,
             pci_deteccion: false,
             justificar_rite: disciplina == Disciplina::Rite && documento == Documento::Memoria,
             circuitos_rsif: 0,
@@ -915,6 +923,7 @@ impl Expediente {
             km: Decimal::ZERO,
             horas_viaje: Decimal::ZERO,
             repercutir: true,
+            visar: true,
             rol: Rol::Instalador,
             tamano: None,
         }
@@ -942,39 +951,84 @@ impl Expediente {
         }
     }
 
+    /// PCI: condiciones de la tabla 1.1 del DB SI 4 que alcanza el uso con
+    /// su superficie construida. Docente completo (DB SI consolidado
+    /// 4/3/2025, pág. 34); el resto, orientativo por el primer umbral.
+    pub fn condiciones_pci(&self) -> Vec<String> {
+        let s = self.superficie;
+        let mut v = Vec::new();
+        if s.is_zero() {
+            return v;
+        }
+        if self.uso_pci == UsoPci::Docente {
+            if s > d(1000) {
+                v.push("sistema de alarma (> 1.000 m²)".to_owned());
+            }
+            if s > d(2000) {
+                v.push("BIE y detección en zonas de riesgo alto (> 2.000 m²)".to_owned());
+            }
+            if s > d(5000) {
+                v.push("detección en todo el edificio (> 5.000 m²)".to_owned());
+            }
+            if s >= d(5000) && s <= d(10000) {
+                v.push("un hidrante exterior (5.000 a 10.000 m²)".to_owned());
+            }
+        } else if let Some((m2, que)) = self.uso_pci.umbral()
+            && s > d(m2)
+        {
+            v.push(que.to_owned());
+        }
+        v
+    }
+
+    /// PCI: documento que exige la Orden de 12/03/2014 (art. 4): proyecto
+    /// salvo que no se alcance ninguna condición de la tabla 1.1 del DB SI 4;
+    /// una sola BIE de 25 mm admite memoria. Devuelve el documento y los
+    /// motivos; `None` si no es PCI o faltan el uso y la superficie.
+    pub fn documento_pci(&self) -> Option<(Documento, Vec<String>)> {
+        if self.disciplina != Disciplina::Pci {
+            return None;
+        }
+        let mut motivos = Vec::new();
+        let condiciones = self.condiciones_pci();
+        if !condiciones.is_empty() {
+            motivos.push(format!(
+                "uso {} de {} m²: {}",
+                self.uso_pci.nombre(),
+                corto(self.superficie),
+                condiciones.join(", ")
+            ));
+        }
+        if self.pci_bie && !self.pci_bie_unica_25 {
+            motivos.push("hay BIE".to_owned());
+        }
+        if self.pci_deteccion {
+            motivos.push("hay detección".to_owned());
+        }
+        if !motivos.is_empty() {
+            Some((Documento::Proyecto, motivos))
+        } else if self.uso_pci == UsoPci::Otro || self.superficie.is_zero() {
+            None
+        } else {
+            Some((Documento::Memoria, motivos))
+        }
+    }
+
     /// Avisos de documentación para PCI (Orden 12/03/2014: proyecto salvo que
     /// no se alcance ninguna condición de la tabla 1.1 del DB SI 4) y para la
     /// instalación frigorífica (RSIF art. 8 y 20.2: nivel 1 o A2L dentro de
     /// límites → memoria; nivel 2 → proyecto).
     pub fn avisos_documentacion(&self) -> Vec<String> {
         let mut a = Vec::new();
-        if self.disciplina == Disciplina::Pci {
-            let mut motivos = Vec::new();
-            if self.pci_bie {
-                motivos.push("hay BIE".to_owned());
-            }
-            if self.pci_deteccion {
-                motivos.push("hay detección".to_owned());
-            }
-            if let Some((m2, que)) = self.uso_pci.umbral()
-                && self.superficie > d(m2)
-            {
-                motivos.push(format!(
-                    "uso {} de {} m² ({que})",
-                    self.uso_pci.nombre(),
-                    corto(self.superficie)
-                ));
-            }
-            match (self.proyecto(), motivos.is_empty()) {
-                (false, false) => a.push(format!(
-                    "PCI: {} → se alcanzan condiciones de la tabla 1.1 del DB SI 4; la Orden de 12/03/2014 exige proyecto, no memoria.",
-                    motivos.join(", ")
-                )),
-                (true, true) if self.uso_pci != UsoPci::Otro && !self.superficie.is_zero() => a.push(
-                    "PCI: sin BIE ni detección y por debajo de los umbrales del uso; si no se alcanza ninguna condición de la tabla 1.1 del DB SI 4, basta memoria.".into(),
-                ),
-                _ => {}
-            }
+        match (self.documento_pci(), self.proyecto()) {
+            (Some((Documento::Proyecto, m)), false) => a.push(format!(
+                "PCI: {} → se alcanzan condiciones de la tabla 1.1 del DB SI 4; la Orden de 12/03/2014 exige proyecto, no memoria.",
+                m.join("; ")
+            )),
+            (Some((Documento::Memoria, _)), true) => a.push(
+                "PCI: sin BIE ni detección y por debajo de los umbrales del uso; si no se alcanza ninguna condición de la tabla 1.1 del DB SI 4, basta memoria.".into(),
+            ),
+            _ => {}
         }
         if self.disciplina == Disciplina::Rite
             && let Some(reg) = self.registro_if
@@ -1032,6 +1086,10 @@ impl Expediente {
     fn proyecto(&self) -> bool {
         self.documento == Documento::Proyecto
     }
+}
+
+fn si() -> bool {
+    true
 }
 
 // ----------------------------------------------------------------- cálculo
@@ -1933,7 +1991,7 @@ fn repercutidos(b: &Baremo, e: &Expediente, avisos: &mut Vec<String>) -> Vec<Lin
             }
         }
     }
-    if proyecto {
+    if proyecto && e.visar {
         let visado: Decimal = por_tramos(&b.visado, e.pem)
             .iter()
             .map(|(_, _, k, parte)| *parte * *k)
@@ -2020,6 +2078,278 @@ fn aplicar_sin_deshacer(p: &mut Presupuesto, disciplina: Disciplina, calculo: &C
     p.insertar(c)?;
     p.anadir_linea(CAPITULO, &codigo, Decimal::ONE)?;
     p.validar()
+}
+
+// ------------------------------------------------------------ paso a paso
+
+/// Estado de un paso del asistente de legalización.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EstadoPaso {
+    Hecho,
+    Revisar,
+    Falta,
+}
+
+/// Un paso del asistente: qué se ha decidido o calculado, por qué y con qué
+/// norma.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Paso {
+    pub titulo: String,
+    pub estado: EstadoPaso,
+    pub detalle: String,
+    /// Norma y página en que se apoya, si la hay.
+    pub norma: Option<String>,
+}
+
+fn paso(titulo: &str, estado: EstadoPaso, detalle: String, norma: Option<&str>) -> Paso {
+    Paso {
+        titulo: titulo.to_owned(),
+        estado,
+        detalle,
+        norma: norma.map(str::to_owned),
+    }
+}
+
+const ORDEN_PCI: &str = "Orden de 12/03/2014 de la Comunidad de Madrid, art. 4 (BOCM n.º 120, 22/05/2014, págs. 29-30)";
+const TABLA_SI4: &str = "DB SI 4, tabla 1.1 (texto consolidado de 4/3/2025: general págs. 32-33, docente pág. 34)";
+const INSPECCION_PCI: &str = "Orden de 12/03/2014, art. 9.2 a 9.4 (BOCM 22/05/2014, pág. 31)";
+const DOCUMENTOS_PCI: &str = "Orden de 12/03/2014, art. 5.1 (BOCM 22/05/2014, pág. 30)";
+const TASA_PCI: &str = "Comunidad de Madrid, tasa de registro PCI no industrial (epígrafe 3100): tramos por valor de la inversión; tasa única sin proyecto";
+const RITE_15: &str = "RITE, art. 15: proyecto por encima de 70 kW; memoria técnica de 5 a 70 kW";
+
+/// Paso a paso para valorar la legalización: uso, documento exigido,
+/// inspección, PEM, horas, desplazamientos, costes externos y resultado.
+pub fn pasos(b: &Baremo, e: &Expediente) -> Vec<Paso> {
+    use EstadoPaso::{Falta, Hecho, Revisar};
+    let c = calcular(b, e);
+    let proyecto = e.documento == Documento::Proyecto;
+    let doc = |d: Documento| match d {
+        Documento::Memoria => "memoria técnica",
+        Documento::Proyecto => "proyecto",
+    };
+    let mut v = Vec::new();
+
+    // 1. Disciplina y uso
+    match e.disciplina {
+        Disciplina::Pci => {
+            let falta = e.superficie.is_zero() || e.uso_pci == UsoPci::Otro;
+            v.push(paso(
+                "Disciplina y uso",
+                if falta { Falta } else { Hecho },
+                if falta {
+                    "PCI: indique el uso del DB SI 4 y la superficie construida (la del Catastro), que deciden memoria o proyecto.".into()
+                } else {
+                    format!("PCI · uso {} · {} m² construidos.", e.uso_pci.nombre(), corto(e.superficie))
+                },
+                Some(TABLA_SI4),
+            ));
+        }
+        Disciplina::Rite => {
+            let p = e.potencia();
+            v.push(paso(
+                "Disciplina y potencia",
+                if p.is_zero() { Falta } else { Hecho },
+                if p.is_zero() {
+                    "RITE: indique la suma de potencias de los generadores de calor y de frío.".into()
+                } else {
+                    format!("RITE · {} kW (la mayor de calor o frío).", corto(p))
+                },
+                Some(RITE_15),
+            ));
+        }
+    }
+
+    // 2. Documento exigido
+    let exigido = match e.disciplina {
+        Disciplina::Pci => e.documento_pci().map(|(d, m)| (Some(d), m)),
+        Disciplina::Rite => e.documento_exigido().map(|d| (d, Vec::new())),
+    };
+    let norma_doc = match e.disciplina {
+        Disciplina::Pci => ORDEN_PCI,
+        Disciplina::Rite => RITE_15,
+    };
+    v.push(match exigido {
+        None => paso(
+            "Documento exigido",
+            Falta,
+            format!("Faltan datos del paso 1 para decidirlo. Ahora: {}.", doc(e.documento)),
+            Some(norma_doc),
+        ),
+        Some((None, _)) => paso(
+            "Documento exigido",
+            Hecho,
+            "Por debajo de 5 kW no hace falta documento.".into(),
+            Some(norma_doc),
+        ),
+        Some((Some(d), motivos)) => {
+            let por = if motivos.is_empty() {
+                if e.disciplina == Disciplina::Pci {
+                    " No se alcanza ninguna condición de la tabla 1.1: basta memoria, firmada por el responsable técnico de la instaladora.".to_owned()
+                } else {
+                    String::new()
+                }
+            } else {
+                format!(" Porque: {}.", motivos.join("; "))
+            };
+            if d == e.documento {
+                paso("Documento exigido", Hecho, format!("{}.{por}", primera_mayuscula(doc(d))), Some(norma_doc))
+            } else {
+                paso(
+                    "Documento exigido",
+                    Revisar,
+                    format!("Se exige {}, pero está elegido {}.{por}", doc(d), doc(e.documento)),
+                    Some(norma_doc),
+                )
+            }
+        }
+    });
+
+    // 3. Inspección inicial (PCI)
+    if e.disciplina == Disciplina::Pci {
+        v.push(paso(
+            "Inspección inicial de la EICI",
+            Hecho,
+            if proyecto {
+                "Sí: la EICI inspecciona todas las instalaciones con proyecto; el director de obra o la instaladora la acompañan (visita incluida en las horas).".into()
+            } else if e.pci_inspeccionable {
+                "Memoria inspeccionable: tarifa EICI de proyecto y visita de inspección.".into()
+            } else {
+                "No: sin proyecto no hay inspección previa (salvo el muestreo que fije la Dirección General).".into()
+            },
+            Some(INSPECCION_PCI),
+        ));
+    }
+
+    // 4. PEM
+    v.push(if e.pem.is_zero() {
+        paso(
+            "PEM de la instalación",
+            Falta,
+            "Sin PEM: los honorarios quedan en el mínimo y la tasa en el primer tramo. Si la legalización va aparte, fuerce el PEM.".into(),
+            None,
+        )
+    } else {
+        paso(
+            "PEM de la instalación",
+            Hecho,
+            format!("{} € (base de la tasa por tramos y de los honorarios por %).", eur(e.pem)),
+            None,
+        )
+    });
+
+    // 5. Horas
+    let horas_viaje = c
+        .bloques
+        .iter()
+        .filter(|bl| bl.titulo.to_lowercase().contains("desplaz"))
+        .map(Bloque::importe)
+        .sum::<Decimal>();
+    v.push(paso(
+        "Horas de oficina técnica y visitas",
+        if c.horas.is_zero() { Falta } else { Hecho },
+        format!(
+            "{} h en total (redacción, cálculos, planos, anexos, tramitación, visitas y viajes) · coste {} €.",
+            corto(c.horas),
+            eur(c.coste)
+        ),
+        Some("Baremo propio: horas por tarea × coste de cada perfil"),
+    ));
+
+    // 6. Desplazamientos
+    let viajes = e.visitas_obra + e.segundas_visitas + u32::from(proyecto || e.pci_inspeccionable);
+    v.push(paso(
+        "Desplazamientos",
+        Hecho,
+        format!(
+            "{} viaje(s) · {} km ida y vuelta · {} h por viaje{}.",
+            viajes,
+            if e.km.is_zero() { corto(b.viaje_km) } else { corto(e.km) },
+            if e.horas_viaje.is_zero() {
+                corto(b.viaje_horas)
+            } else {
+                corto(e.horas_viaje)
+            },
+            if horas_viaje.is_zero() {
+                String::new()
+            } else {
+                format!(" · {} €", eur(horas_viaje))
+            }
+        ),
+        None,
+    ));
+
+    // 7. Costes externos
+    let externos: Vec<String> = c
+        .lineas()
+        .filter(|l| l.tipo == Tipo::Repercutido)
+        .map(|l| format!("{}: {} €", l.resumen, eur(l.importe())))
+        .collect();
+    let mut detalle = if !e.repercutir {
+        "No se repercuten: tasa, EICI y visado los paga la propiedad (no van en la partida).".to_owned()
+    } else if externos.is_empty() {
+        "Ninguno con el baremo actual: revise las tablas de tasas y EICI.".to_owned()
+    } else {
+        format!("{} · total {} €.", externos.join(" · "), eur(c.repercutidos))
+    };
+    if proyecto && !e.visar {
+        detalle.push_str(" Sin visado: declaración responsable del técnico.");
+    }
+    if e.disciplina == Disciplina::Pci {
+        detalle.push_str(" La EICI cobra su tarifa + IVA; la tasa se paga con el modelo 030 antes de presentar.");
+    }
+    v.push(paso(
+        "Tasas, EICI y visado",
+        if e.repercutir && externos.is_empty() {
+            Revisar
+        } else {
+            Hecho
+        },
+        detalle,
+        Some(if e.disciplina == Disciplina::Pci {
+            TASA_PCI
+        } else {
+            "Tasas de la Comunidad de Madrid y tarifa de la EICI del baremo"
+        }),
+    ));
+
+    // 8. Documentos a pedir (PCI)
+    if e.disciplina == Disciplina::Pci {
+        v.push(paso(
+            "Documentación del expediente",
+            Hecho,
+            format!(
+                "Solicitud de conformidad · {} · certificado de dirección y terminación de obra · {}justificantes de la tasa (030) y de la EICI. De la propiedad: titular y representante, autorización, referencia catastral, planos DWG.",
+                if proyecto { "proyecto firmado por técnico competente" } else { "memoria firmada por el responsable técnico de la instaladora" },
+                if e.pci_bie { "acta de pruebas de presión · " } else { "" }
+            ),
+            Some(DOCUMENTOS_PCI),
+        ));
+    }
+
+    // 9. Resultado
+    v.push(paso(
+        "Resultado",
+        if c.avisos.is_empty() { Hecho } else { Revisar },
+        format!(
+            "Coste {} € · margen {} € · repercutidos {} € · total de la partida {} €.",
+            eur(c.coste),
+            eur(c.margen),
+            eur(c.repercutidos),
+            eur(c.total())
+        ),
+        None,
+    ));
+    for (i, p) in v.iter_mut().enumerate() {
+        p.titulo = format!("{}. {}", i + 1, p.titulo);
+    }
+    v
+}
+
+fn primera_mayuscula(t: &str) -> String {
+    let mut c = t.chars();
+    c.next()
+        .map(|p| p.to_uppercase().collect::<String>() + c.as_str())
+        .unwrap_or_default()
 }
 
 #[cfg(test)]
@@ -2549,5 +2879,64 @@ mod tests {
         assert_eq!(parcial.versiones[0].horas_memoria.base, dec!(5));
         assert!(parcial.versiones[0].visado_direccion_obra);
         assert_eq!(parcial.versiones[0].reparto_tramitacion.tecnico, dec!(30));
+    }
+
+    #[test]
+    fn paso_a_paso_pci_docente_exige_proyecto_e_inspeccion() {
+        let mut e = Expediente::nuevo(Disciplina::Pci, Documento::Memoria, dec!(60000));
+        e.uso_pci = UsoPci::Docente;
+        e.superficie = dec!(5000);
+        // 5.000 m² docente: alarma, BIE y detección en riesgo alto, hidrante
+        let cond = e.condiciones_pci();
+        assert_eq!(cond.len(), 3, "{cond:?}");
+        assert!(
+            cond.iter().all(|c| !c.contains("todo el edificio")),
+            "> 5.000, no 5.000"
+        );
+        let p = pasos(&b(), &e);
+        let doc = p.iter().find(|x| x.titulo.contains("Documento")).unwrap();
+        assert_eq!(doc.estado, EstadoPaso::Revisar);
+        assert!(doc.detalle.contains("Se exige proyecto") && doc.norma.as_ref().unwrap().contains("12/03/2014"));
+        e.documento = Documento::Proyecto;
+        let p = pasos(&b(), &e);
+        assert!(
+            p.iter()
+                .all(|x| x.estado != EstadoPaso::Revisar || x.titulo.contains("Resultado")),
+            "{p:?}"
+        );
+        let insp = p.iter().find(|x| x.titulo.contains("Inspección")).unwrap();
+        assert!(insp.detalle.starts_with("Sí"));
+        // Numerados del 1 al último, el último el resultado
+        assert!(p[0].titulo.starts_with("1. "));
+        assert!(p.last().unwrap().titulo.ends_with("Resultado"));
+        // Nada térmico en PCI
+        assert!(
+            p.iter()
+                .all(|x| !x.detalle.contains("RITE") && !x.detalle.contains("RSIF"))
+        );
+    }
+
+    #[test]
+    fn una_sola_bie_de_25_admite_memoria_y_el_visado_es_opcional() {
+        let mut e = Expediente::nuevo(Disciplina::Pci, Documento::Memoria, dec!(8000));
+        e.uso_pci = UsoPci::Docente;
+        e.superficie = dec!(800);
+        e.pci_bie = true;
+        assert_eq!(e.documento_pci().unwrap().0, Documento::Proyecto);
+        e.pci_bie_unica_25 = true;
+        assert_eq!(e.documento_pci(), Some((Documento::Memoria, vec![])));
+        // Proyecto sin visado: sin derechos de visado
+        let mut p = Expediente::nuevo(Disciplina::Pci, Documento::Proyecto, dec!(85000));
+        p.repercutir = true;
+        let con = calcular(&b(), &p);
+        p.visar = false;
+        let sin = calcular(&b(), &p);
+        assert!(con.lineas().any(|l| l.resumen.contains("visado")));
+        assert!(sin.lineas().all(|l| !l.resumen.contains("visado")));
+        assert!(
+            pasos(&b(), &p)
+                .iter()
+                .any(|x| x.detalle.contains("declaración responsable"))
+        );
     }
 }
