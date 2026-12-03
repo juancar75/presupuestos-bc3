@@ -12,8 +12,8 @@ use eframe::egui::{self, Color32, RichText};
 use ppto_core::Decimal;
 use ppto_core::formato::{eur, leer, num};
 use ppto_legalizacion::{
-    Baremo, Baremos, Calculo, Disciplina, Documento, EstadoPaso, Expediente, Lectura, Refrigerante, RegistroIf, Rol,
-    Tamano, Tipo, Tramo, Uso, UsoPci, aplicar, calcular, capitulos, pasos,
+    Baremo, Baremos, Calculo, Comunidad, Disciplina, Documento, EstadoPaso, Expediente, Lectura, Refrigerante,
+    RegistroIf, Rol, Tamano, Tipo, Tramo, Uso, UsoPci, aplicar, calcular, capitulos, pasos,
 };
 use std::path::PathBuf;
 
@@ -636,6 +636,20 @@ impl Aplicacion {
                     ui.separator();
 
                     // Expediente
+                    ui.horizontal(|ui| {
+                        ui.label("Comunidad:");
+                        egui::ComboBox::from_id_salt("leg_comunidad")
+                            .selected_text(v.e.comunidad.nombre())
+                            .show_ui(ui, |ui| {
+                                for c in Comunidad::TODAS {
+                                    ui.selectable_value(&mut v.e.comunidad, c, c.nombre());
+                                }
+                            })
+                            .response
+                            .on_hover_text(
+                                "Decide quién presenta, la inspección inicial y las tasas del año (tablas públicas con su fuente)",
+                            );
+                    });
                     ui.horizontal(|ui| {
                         ui.label("Disciplina:");
                         let disciplina = v.e.disciplina;

@@ -1,0 +1,10 @@
+{
+  "comunidad": "CastillaLaMancha",
+  "anio": 2026,
+  "fuente": "https://www.jccm.es/tramites/1004277 (tarifa 10.1, consultada el 03/12/2026)",
+  "modelo": "046",
+  "pci": {
+    "proyecto": { "tramos": [ { "hasta": null, "valor": "36.48" } ] },
+    "memoria": "36.48"
+  }
+}

@@ -32,7 +32,9 @@ use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
+pub mod comunidades;
 mod lectura;
+pub use comunidades::{Comunidad, Inspeccion};
 pub use lectura::{Lectura, Pista, leer_presupuesto};
 
 /// Fichero del baremo en la carpeta de configuración.
@@ -872,6 +874,9 @@ pub struct Expediente {
     /// técnico, admitida en Madrid).
     #[serde(default = "si")]
     pub visar: bool,
+    /// Comunidad autónoma: decide quién tramita, la inspección y las tasas.
+    #[serde(default)]
+    pub comunidad: Comunidad,
     /// Rol que factura (instalador por defecto).
     pub rol: Rol,
     /// Rol ingeniería: tamaño del encargo para el margen (`None` = según las horas).
@@ -924,6 +929,7 @@ impl Expediente {
             horas_viaje: Decimal::ZERO,
             repercutir: true,
             visar: true,
+            comunidad: Comunidad::Madrid,
             rol: Rol::Instalador,
             tamano: None,
         }
@@ -1717,6 +1723,7 @@ fn calcular_sin_revisiones(b: &Baremo, e: &Expediente) -> Calculo {
             ));
         }
         lineas.extend(rep_if);
+        aplicar_comunidad(b, e, &mut lineas, &mut c.avisos);
         if !lineas.is_empty() {
             c.bloques.push(Bloque {
                 titulo: "Tasas, inspección y visados (repercutidos sin margen)".into(),
@@ -1832,6 +1839,104 @@ fn eici_pci_proyecto(b: &Baremo, e: &Expediente) -> Option<Decimal> {
         .get(fila)
         .and_then(|f| f.get(col.min(f.len().saturating_sub(1))))
         .copied()
+}
+
+/// Tasas, EICI y OCA según la comunidad: las tasas públicas del año (si
+/// están) sustituyen a las del baremo; fuera de Madrid no hay EICI.
+fn aplicar_comunidad(b: &Baremo, e: &Expediente, l: &mut Vec<Linea>, avisos: &mut Vec<String>) {
+    let reglas = e.comunidad.reglas();
+    if !reglas.eici {
+        l.retain(|x| !x.resumen.starts_with("EICI") && x.resumen != "Tasa de registro de instalación frigorífica");
+    }
+    let proyecto = e.documento == Documento::Proyecto;
+    let prefijo = match e.disciplina {
+        Disciplina::Pci => "Tasa de registro PCI",
+        Disciplina::Rite => "Tasa de registro RITE",
+    };
+    let carpeta = ruta().and_then(|r| r.parent().map(Path::to_path_buf));
+    let publicas = comunidades::tasas(e.comunidad, b.anio, carpeta.as_deref());
+    let nueva = publicas.as_ref().and_then(|t| {
+        let etiqueta = format!("{} {}", reglas.nombre, t.anio);
+        let n_viv = e.n_viviendas();
+        match e.disciplina {
+            Disciplina::Pci => {
+                let p = t.pci.as_ref()?;
+                if proyecto {
+                    p.proyecto.as_ref()?.importe(e.pem).map(|v| {
+                        importe_fijo(
+                            format!("{prefijo}, proyecto (inversión {}; tasa {etiqueta})", eur(e.pem)),
+                            v,
+                            Tipo::Repercutido,
+                        )
+                    })
+                } else {
+                    p.memoria
+                        .map(|v| importe_fijo(format!("{prefijo}, memoria (tasa {etiqueta})"), v, Tipo::Repercutido))
+                }
+            }
+            Disciplina::Rite => {
+                let r = t.rite.as_ref()?;
+                if proyecto {
+                    r.proyecto.as_ref()?.importe(e.pem).map(|v| {
+                        importe_fijo(
+                            format!("{prefijo}, proyecto (inversión {}; tasa {etiqueta})", eur(e.pem)),
+                            v,
+                            Tipo::Repercutido,
+                        )
+                    })
+                } else if n_viv > 0 {
+                    r.memoria_vivienda.map(|v| {
+                        por_unidad(
+                            format!("{prefijo}, memoria de vivienda (tasa {etiqueta})"),
+                            "ud",
+                            d(n_viv),
+                            v,
+                            Tipo::Repercutido,
+                        )
+                    })
+                } else {
+                    r.memoria_otro
+                        .map(|v| importe_fijo(format!("{prefijo}, memoria (tasa {etiqueta})"), v, Tipo::Repercutido))
+                }
+            }
+        }
+    });
+    match nueva {
+        Some(linea) => {
+            l.retain(|x| !x.resumen.starts_with(prefijo));
+            l.insert(0, linea);
+        }
+        None if e.comunidad != Comunidad::Madrid => {
+            l.retain(|x| !x.resumen.starts_with(prefijo));
+            avisos.push(format!(
+                "Faltan las tasas de {} de {} en el programa: añada su fichero o póngalas a mano.",
+                reglas.nombre, b.anio
+            ));
+        }
+        None => {}
+    }
+    if e.comunidad == Comunidad::Andalucia {
+        avisos.push(
+            "Andalucía: la Junta avisa de que la tarifa 7.2 no se aplica hasta que se publique la orden que active sus herramientas; compruébelo antes de liquidar.".into(),
+        );
+    }
+    let oca = match e.disciplina {
+        Disciplina::Pci => reglas.inspeccion_pci,
+        Disciplina::Rite => reglas.inspeccion_rite,
+    };
+    let necesita_oca = !reglas.eici
+        && match oca {
+            Inspeccion::Siempre => true,
+            Inspeccion::Mas70kW => e.potencia() > d(70),
+            Inspeccion::ConProyecto => proyecto,
+            Inspeccion::No | Inspeccion::AConfirmar => false,
+        };
+    if necesita_oca {
+        avisos.push(format!(
+            "{}: hace falta inspección inicial de una OCA; añada su tarifa a mano (aún no está en el programa).",
+            reglas.nombre
+        ));
+    }
 }
 
 fn repercutidos(b: &Baremo, e: &Expediente, avisos: &mut Vec<String>) -> Vec<Linea> {
@@ -2007,7 +2112,8 @@ fn repercutidos(b: &Baremo, e: &Expediente, avisos: &mut Vec<String>) -> Vec<Lin
             }
         }
     }
-    if proyecto && e.visar {
+    let visado_obligatorio = e.disciplina == Disciplina::Pci && e.comunidad.reglas().visado_obligatorio_pci;
+    if proyecto && (e.visar || visado_obligatorio) {
         let visado: Decimal = por_tramos(&b.visado, e.pem)
             .iter()
             .map(|(_, _, k, parte)| *parte * *k)
@@ -2144,6 +2250,25 @@ pub fn pasos(b: &Baremo, e: &Expediente) -> Vec<Paso> {
         Documento::Proyecto => "proyecto",
     };
     let mut v = Vec::new();
+    let reglas = e.comunidad.reglas();
+
+    // Comunidad y trámite
+    v.push(paso(
+        "Comunidad y trámite",
+        Hecho,
+        format!(
+            "{}: {}.",
+            reglas.nombre,
+            match e.disciplina {
+                Disciplina::Pci => reglas.presenta_pci,
+                Disciplina::Rite => reglas.presenta_rite,
+            }
+        ),
+        Some(match e.disciplina {
+            Disciplina::Pci => reglas.norma_pci,
+            Disciplina::Rite => reglas.norma_rite,
+        }),
+    ));
 
     // 1. Disciplina y uso
     match e.disciplina {
@@ -2180,9 +2305,10 @@ pub fn pasos(b: &Baremo, e: &Expediente) -> Vec<Paso> {
         Disciplina::Pci => e.documento_pci().map(|(d, m)| (Some(d), m)),
         Disciplina::Rite => e.documento_exigido().map(|d| (d, Vec::new())),
     };
-    let norma_doc = match e.disciplina {
-        Disciplina::Pci => ORDEN_PCI,
-        Disciplina::Rite => RITE_15,
+    let norma_doc = match (e.disciplina, e.comunidad) {
+        (Disciplina::Pci, Comunidad::Madrid) => ORDEN_PCI,
+        (Disciplina::Pci, _) => reglas.norma_pci,
+        (Disciplina::Rite, _) => RITE_15,
     };
     v.push(match exigido {
         None => paso(
@@ -2219,9 +2345,47 @@ pub fn pasos(b: &Baremo, e: &Expediente) -> Vec<Paso> {
             }
         }
     });
+    if e.disciplina == Disciplina::Pci
+        && e.comunidad != Comunidad::Madrid
+        && let Some(p) = v.last_mut()
+    {
+        p.detalle.push_str(&format!(
+            " Criterio del DB SI 4 (el de Madrid); confirme el propio de {}.",
+            reglas.nombre
+        ));
+        if reglas.visado_obligatorio_pci {
+            p.detalle.push_str(" Proyecto y memoria van visados.");
+        }
+    }
 
-    // 3. Inspección inicial (PCI)
-    if e.disciplina == Disciplina::Pci {
+    // Inspección inicial fuera de Madrid
+    if e.comunidad != Comunidad::Madrid {
+        let (insp, texto) = match e.disciplina {
+            Disciplina::Pci => (reglas.inspeccion_pci, "PCI"),
+            Disciplina::Rite => (reglas.inspeccion_rite, "RITE"),
+        };
+        let (estado, detalle) = match insp {
+            Inspeccion::Siempre => (
+                Hecho,
+                format!("Sí: certificado de inspección inicial de una OCA ({texto})."),
+            ),
+            Inspeccion::ConProyecto => (Hecho, format!("Con proyecto: inspección inicial de una OCA ({texto}).")),
+            Inspeccion::Mas70kW => (
+                Hecho,
+                if e.potencia() > d(70) {
+                    "Sí: más de 70 kW, inspección inicial de una OCA.".to_owned()
+                } else {
+                    "No: 70 kW o menos.".to_owned()
+                },
+            ),
+            Inspeccion::No => (Hecho, "No consta inspección inicial en esta comunidad.".to_owned()),
+            Inspeccion::AConfirmar => (Revisar, format!("Por confirmar: {}.", reglas.pendiente)),
+        };
+        v.push(paso("Inspección inicial", estado, detalle, None));
+    }
+
+    // 3. Inspección inicial (PCI, Madrid)
+    if e.disciplina == Disciplina::Pci && e.comunidad == Comunidad::Madrid {
         v.push(paso(
             "Inspección inicial de la EICI",
             if !proyecto && !e.pci_inspeccionable && !e.inspeccion_memoria().is_empty() { Revisar } else { Hecho },
@@ -2312,7 +2476,7 @@ pub fn pasos(b: &Baremo, e: &Expediente) -> Vec<Paso> {
     if proyecto && !e.visar {
         detalle.push_str(" Sin visado: declaración responsable del técnico.");
     }
-    if e.disciplina == Disciplina::Pci {
+    if e.disciplina == Disciplina::Pci && e.comunidad == Comunidad::Madrid {
         detalle.push_str(" La EICI cobra su tarifa + IVA; la tasa se paga con el modelo 030 antes de presentar.");
     }
     v.push(paso(
@@ -2323,15 +2487,15 @@ pub fn pasos(b: &Baremo, e: &Expediente) -> Vec<Paso> {
             Hecho
         },
         detalle,
-        Some(if e.disciplina == Disciplina::Pci {
+        Some(if e.comunidad == Comunidad::Madrid && e.disciplina == Disciplina::Pci {
             TASA_PCI
         } else {
-            "Tasas de la Comunidad de Madrid y tarifa de la EICI del baremo"
+            "Tasas públicas de la comunidad del año (ficheros del programa, con su fuente)"
         }),
     ));
 
-    // 8. Documentos a pedir (PCI)
-    if e.disciplina == Disciplina::Pci {
+    // 8. Documentos a pedir (PCI, Madrid)
+    if e.disciplina == Disciplina::Pci && e.comunidad == Comunidad::Madrid {
         v.push(paso(
             "Documentación del expediente",
             Hecho,
@@ -2380,7 +2544,8 @@ mod tests {
         Baremo {
             horas_jornada: Decimal::ZERO,
             horas_jornada_memoria: Decimal::ZERO,
-            ..Baremo::ejemplo(2026)
+            // Año sin tasas públicas incluidas: las pruebas usan las del baremo
+            ..Baremo::ejemplo(2020)
         }
     }
 
@@ -2980,5 +3145,48 @@ mod tests {
             p.iter().find(|x| x.titulo.contains("Inspección")).unwrap().estado,
             EstadoPaso::Hecho
         );
+    }
+
+    #[test]
+    fn tasas_publicas_por_comunidad_y_sin_eici_fuera_de_madrid() {
+        let b26 = Baremo { anio: 2026, ..b() };
+        let mut e = Expediente::nuevo(Disciplina::Pci, Documento::Proyecto, dec!(60000));
+        e.repercutir = true;
+        e.visar = false;
+        // Madrid 2026: tasa pública 238,23 y EICI del baremo
+        let c = calcular(&b26, &e);
+        let tasa = c
+            .lineas()
+            .find(|l| l.resumen.starts_with("Tasa de registro PCI"))
+            .unwrap();
+        assert_eq!(tasa.importe(), dec!(238.23));
+        assert!(tasa.resumen.contains("Comunidad de Madrid 2026"));
+        assert!(c.lineas().any(|l| l.resumen.starts_with("EICI")));
+        // Andalucía: su tasa, sin EICI, y el aviso de la tarifa 7.2
+        e.comunidad = Comunidad::Andalucia;
+        let c = calcular(&b26, &e);
+        assert_eq!(
+            c.lineas()
+                .find(|l| l.resumen.starts_with("Tasa de registro PCI"))
+                .unwrap()
+                .importe(),
+            dec!(155.59)
+        );
+        assert!(c.lineas().all(|l| !l.resumen.starts_with("EICI")));
+        assert!(c.avisos.iter().any(|a| a.contains("7.2")));
+        // Aragón: sin tasas en el programa (aviso), visado obligatorio, OCA en RITE > 70 kW
+        e.comunidad = Comunidad::Aragon;
+        let c = calcular(&b26, &e);
+        assert!(c.lineas().all(|l| !l.resumen.starts_with("Tasa de registro")));
+        assert!(c.avisos.iter().any(|a| a.contains("Faltan las tasas de Aragón")));
+        assert!(
+            c.lineas().any(|l| l.resumen.contains("visado")),
+            "visado obligatorio en Aragón"
+        );
+        let mut r = Expediente::nuevo(Disciplina::Rite, Documento::Proyecto, dec!(90000));
+        r.comunidad = Comunidad::Aragon;
+        r.potencia_calor_kw = dec!(150);
+        r.repercutir = true;
+        assert!(calcular(&b26, &r).avisos.iter().any(|a| a.contains("OCA")));
     }
 }

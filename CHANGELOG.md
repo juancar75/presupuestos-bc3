@@ -5,6 +5,9 @@ versionado [semántico](https://semver.org/lang/es/).
 
 ## [Sin publicar]
 
+### Añadido
+- **Legalización por comunidades**: Madrid, Aragón, Castilla-La Mancha, Andalucía, Cataluña y País Vasco, con sus reglas (quién presenta y dónde, inspección inicial, visado, norma) y sus **tasas públicas por año** en ficheros de datos con la fuente (Madrid, Castilla-La Mancha y Andalucía 2026). Las tasas del año sustituyen a las del baremo; fuera de Madrid no hay EICI. Nuevo paso «Comunidad y trámite».
+
 ### Cambiado
 - **Legalización PCI (Madrid)**: la detección voluntaria ya no obliga a proyecto (decide el uso, Orden de 12/03/2014 art. 4.2). La presión diferencial con memoria pide memoria inspeccionable, y el paso de inspección explica todos los casos (Res. 14/11/2014 y 11/04/2019).
 

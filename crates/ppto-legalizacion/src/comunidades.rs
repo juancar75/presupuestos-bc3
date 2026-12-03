@@ -1,0 +1,323 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! **Legalización por comunidades autónomas.** Tres piezas separadas:
+//!
+//! - [`Comunidad::reglas`]: quién presenta, dónde, cuándo hay inspección
+//!   inicial y con qué norma (código; cambia cuando cambia una norma).
+//! - [`TasasPublicas`]: tasas de cada comunidad por año, ficheros de datos
+//!   públicos en `datos/tasas/` con su fuente (cambian cada año). Un fichero
+//!   del mismo nombre en la carpeta de configuración manda sobre el incluido.
+//! - El baremo propio (horas, perfiles, margen) sigue en la carpeta del
+//!   usuario y no depende de la comunidad.
+
+use crate::{Tramo, escalon};
+use rust_decimal::Decimal;
+use serde::{Deserialize, Serialize};
+use std::path::Path;
+
+/// Comunidades con reglas propias en el programa.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+pub enum Comunidad {
+    #[default]
+    Madrid,
+    Aragon,
+    CastillaLaMancha,
+    Andalucia,
+    Cataluna,
+    PaisVasco,
+}
+
+/// Inspección inicial por una entidad (EICI u OCA) antes del registro.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Inspeccion {
+    /// Siempre.
+    Siempre,
+    /// Con proyecto (y, en Madrid, memorias inspeccionables).
+    ConProyecto,
+    /// Por encima de 70 kW (RITE).
+    Mas70kW,
+    /// La comunidad no la exige en lo consultado.
+    No,
+    /// Sin confirmar en las fuentes leídas.
+    AConfirmar,
+}
+
+/// Cómo se tramita en una comunidad.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Reglas {
+    pub nombre: &'static str,
+    /// Quién presenta y en qué plataforma.
+    pub presenta_pci: &'static str,
+    pub presenta_rite: &'static str,
+    /// Hay EICI (entidad privada que registra): sus tarifas van en el baremo.
+    pub eici: bool,
+    pub inspeccion_pci: Inspeccion,
+    pub inspeccion_rite: Inspeccion,
+    /// Visado colegial obligatorio de proyecto y memoria PCI.
+    pub visado_obligatorio_pci: bool,
+    /// Norma autonómica del procedimiento, con página.
+    pub norma_pci: &'static str,
+    pub norma_rite: &'static str,
+    /// Lo que falta por confirmar en esta comunidad.
+    pub pendiente: &'static str,
+}
+
+impl Comunidad {
+    pub const TODAS: [Comunidad; 6] = [
+        Comunidad::Madrid,
+        Comunidad::Aragon,
+        Comunidad::CastillaLaMancha,
+        Comunidad::Andalucia,
+        Comunidad::Cataluna,
+        Comunidad::PaisVasco,
+    ];
+
+    pub fn nombre(self) -> &'static str {
+        self.reglas().nombre
+    }
+
+    /// Nombre del fichero de tasas (`<clave>-<año>.json`).
+    pub fn clave(self) -> &'static str {
+        match self {
+            Self::Madrid => "madrid",
+            Self::Aragon => "aragon",
+            Self::CastillaLaMancha => "castilla-la-mancha",
+            Self::Andalucia => "andalucia",
+            Self::Cataluna => "cataluna",
+            Self::PaisVasco => "pais-vasco",
+        }
+    }
+
+    pub fn reglas(self) -> Reglas {
+        match self {
+            Self::Madrid => Reglas {
+                nombre: "Comunidad de Madrid",
+                presenta_pci: "El titular, ante una EICI (que registra); tasa con el modelo 030",
+                presenta_rite: "El titular, ante una EICI, con la tasa pagada",
+                eici: true,
+                inspeccion_pci: Inspeccion::ConProyecto,
+                inspeccion_rite: Inspeccion::ConProyecto,
+                visado_obligatorio_pci: false,
+                norma_pci: "Orden de 12/03/2014 (BOCM 22/05/2014): art. 4 proyecto o memoria, pág. 29-30; art. 9 inspección, pág. 31",
+                norma_rite: "Orden 9343/2003; RITE art. 15 (memoria de 5 a 70 kW, proyecto por encima)",
+                pendiente: "Tarifa EICI de PCI no industrial de 2026 (no publicada en formato legible)",
+            },
+            Self::Aragon => Reglas {
+                nombre: "Aragón",
+                presenta_pci: "El titular o el técnico del certificado general como representante, en DIGITA (comunicación E0011)",
+                presenta_rite: "La empresa instaladora, en DIGITA (la baja, el titular)",
+                eici: false,
+                inspeccion_pci: Inspeccion::AConfirmar,
+                inspeccion_rite: Inspeccion::Mas70kW,
+                visado_obligatorio_pci: true,
+                norma_pci: "Orden PEJ/1456/2025 (BOA 05/11/2025): art. 9.1 pág. 12; anexo II, tabla 1, pág. 30-32",
+                norma_rite: "Trámite 39 de DIGITA: memoria C0006 de 5 a 70 kW; proyecto visado y OCA inicial (C0010a) por encima",
+                pendiente: "Si la OCA inicial (C0050) se exige también en PCI no industrial; importes de la tasa 14 (tarifas 02.1 y 02.2)",
+            },
+            Self::CastillaLaMancha => Reglas {
+                nombre: "Castilla-La Mancha",
+                presenta_pci: "El titular, en la sede electrónica de la JCCM: comunicación con certificados de instalación y tasa 10.1 (modelo 046)",
+                presenta_rite: "El instalador autorizado con RII: sin proyecto, certificado diligenciado en eDICE-Térmicas (tasa pagada allí); con proyecto, en la sede electrónica",
+                eici: false,
+                inspeccion_pci: Inspeccion::No,
+                inspeccion_rite: Inspeccion::No,
+                visado_obligatorio_pci: false,
+                norma_pci: "Trámite JCCM 1004277 (RIPCI y CTE); tasa 10.1",
+                norma_rite: "eDICE-Térmicas y trámite JCCM 1002272; RITE art. 15",
+                pendiente: "Tasa RITE; criterios propios de proyecto en PCI",
+            },
+            Self::Andalucia => Reglas {
+                nombre: "Andalucía",
+                presenta_pci: "Comunicación de puesta en funcionamiento ante la Junta (Decreto 59/2005 y Orden de 5/03/2013)",
+                presenta_rite: "Comunicación de puesta en funcionamiento ante la Junta (Decreto 59/2005)",
+                eici: false,
+                inspeccion_pci: Inspeccion::AConfirmar,
+                inspeccion_rite: Inspeccion::AConfirmar,
+                visado_obligatorio_pci: false,
+                norma_pci: "Decreto 59/2005; Orden de 5/03/2013 (fichas PCI: Res. 23/05/2024, BOJA n.º 102); tasa 7.2.10",
+                norma_rite: "Decreto 59/2005; tasa 7.2.3",
+                pendiente: "Si la tarifa 7.2 ya es exigible; qué línea de la 7.2.10 aplica a uso CTE; criterios de proyecto",
+            },
+            Self::Cataluna => Reglas {
+                nombre: "Cataluña",
+                presenta_pci: "El titular: declaración responsable en Canal Empresa e inscripción en el RITSIC",
+                presenta_rite: "El titular: declaración responsable en Canal Empresa e inscripción en el RITSIC",
+                eici: false,
+                inspeccion_pci: Inspeccion::Siempre,
+                inspeccion_rite: Inspeccion::AConfirmar,
+                visado_obligatorio_pci: false,
+                norma_pci: "Decreto 192/2023 de seguridad industrial (certificado favorable de una OCA)",
+                norma_rite: "Decreto 192/2023 de seguridad industrial",
+                pendiente: "Criterios de proyecto, tasas y casos de verificación (la web de la Generalitat no se deja leer de forma automática)",
+            },
+            Self::PaisVasco => Reglas {
+                nombre: "País Vasco",
+                presenta_pci: "Declaración responsable electrónica; no industrial: certificado de instalación con memoria y planos",
+                presenta_rite: "Declaración responsable electrónica",
+                eici: false,
+                inspeccion_pci: Inspeccion::No,
+                inspeccion_rite: Inspeccion::AConfirmar,
+                visado_obligatorio_pci: false,
+                norma_pci: "Decreto 81/2020 y Orden de 14/03/2023 (desarrollo del RIPCI en Euskadi)",
+                norma_rite: "Decreto 81/2020",
+                pendiente: "Tasas e inspección RITE",
+            },
+        }
+    }
+}
+
+/// Importe que sube por tramos (escalón) y, pasado el último, por bloques.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Escala {
+    pub tramos: Vec<Tramo>,
+    pub adicional: Option<Adicional>,
+    /// Tope del importe.
+    pub maximo: Option<Decimal>,
+}
+
+/// Pasado el último tramo: `importe` por cada `cada` (o fracción) que
+/// supere `desde`, más el último tramo si `sumar_ultimo_tramo`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Adicional {
+    pub desde: Decimal,
+    pub importe: Decimal,
+    pub cada: Decimal,
+    pub sumar_ultimo_tramo: bool,
+}
+
+impl Escala {
+    pub fn importe(&self, x: Decimal) -> Option<Decimal> {
+        let v = match escalon(&self.tramos, x) {
+            Some(v) => v,
+            None => {
+                let a = self.adicional.as_ref()?;
+                if a.cada.is_zero() {
+                    return None;
+                }
+                let base = if a.sumar_ultimo_tramo {
+                    self.tramos.last().map_or(Decimal::ZERO, |t| t.valor)
+                } else {
+                    Decimal::ZERO
+                };
+                let n = ((x - a.desde) / a.cada).ceil().max(Decimal::ZERO);
+                base + a.importe * n
+            }
+        };
+        Some(self.maximo.map_or(v, |m| v.min(m)))
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TasaPci {
+    pub proyecto: Option<Escala>,
+    pub memoria: Option<Decimal>,
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TasaRite {
+    pub proyecto: Option<Escala>,
+    pub memoria_vivienda: Option<Decimal>,
+    pub memoria_otro: Option<Decimal>,
+}
+
+/// Tasas públicas de una comunidad en un año.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TasasPublicas {
+    pub comunidad: Comunidad,
+    pub anio: i32,
+    pub fuente: String,
+    #[serde(default)]
+    pub modelo: String,
+    #[serde(default)]
+    pub pci: Option<TasaPci>,
+    #[serde(default)]
+    pub rite: Option<TasaRite>,
+}
+
+/// Ficheros incluidos en el programa.
+const INCLUIDAS: [&str; 3] = [
+    include_str!("../datos/tasas/madrid-2026.json"),
+    include_str!("../datos/tasas/castilla-la-mancha-2026.json"),
+    include_str!("../datos/tasas/andalucia-2026.json"),
+];
+
+/// Todas las tasas incluidas.
+pub fn tasas_incluidas() -> Vec<TasasPublicas> {
+    INCLUIDAS.iter().filter_map(|j| serde_json::from_str(j).ok()).collect()
+}
+
+/// Tasas de `c` vigentes en `anio`: las del año más reciente que no lo pase.
+/// Primero las de `carpeta` (`tasas/<clave>-<año>.json`), luego las incluidas.
+pub fn tasas(c: Comunidad, anio: i32, carpeta: Option<&Path>) -> Option<TasasPublicas> {
+    let mut todas = tasas_incluidas();
+    if let Some(dir) = carpeta
+        && let Ok(rd) = std::fs::read_dir(dir.join("tasas"))
+    {
+        for f in rd.flatten() {
+            if let Some(t) = std::fs::read_to_string(f.path())
+                .ok()
+                .and_then(|s| serde_json::from_str::<TasasPublicas>(&s).ok())
+            {
+                // La de la carpeta sustituye a la incluida del mismo año
+                todas.retain(|x| !(x.comunidad == t.comunidad && x.anio == t.anio));
+                todas.push(t);
+            }
+        }
+    }
+    todas
+        .into_iter()
+        .filter(|t| t.comunidad == c && t.anio <= anio)
+        .max_by_key(|t| t.anio)
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+    use rust_decimal_macros::dec;
+
+    #[test]
+    fn los_ficheros_incluidos_se_leen() {
+        assert_eq!(tasas_incluidas().len(), INCLUIDAS.len());
+        for c in Comunidad::TODAS {
+            assert!(!c.reglas().norma_pci.is_empty());
+        }
+    }
+
+    #[test]
+    fn tasa_pci_madrid_por_tramos_y_bloques() {
+        let t = tasas(Comunidad::Madrid, 2026, None).unwrap();
+        let e = t.pci.unwrap().proyecto.unwrap();
+        assert_eq!(e.importe(dec!(60000)), Some(dec!(238.23)));
+        assert_eq!(e.importe(dec!(120202.42)), Some(dec!(256.11)));
+        // 130.000 / 6.010,12 = 21,6 → 22 bloques
+        assert_eq!(e.importe(dec!(130000)), Some(dec!(282.70)));
+    }
+
+    #[test]
+    fn tasa_andalucia_suma_bloques_y_tiene_tope() {
+        let t = tasas(Comunidad::Andalucia, 2027, None).unwrap();
+        assert_eq!(t.anio, 2026, "la más reciente que no pase del año");
+        let p = t.pci.unwrap().proyecto.unwrap();
+        assert_eq!(p.importe(dec!(1500)), Some(dec!(66.43)));
+        assert_eq!(p.importe(dec!(60000)), Some(dec!(155.59)));
+        assert_eq!(p.importe(dec!(500000)), Some(dec!(212.24)));
+        assert!(tasas(Comunidad::Andalucia, 2025, None).is_none());
+    }
+
+    #[test]
+    fn la_carpeta_manda_sobre_lo_incluido() {
+        let dir = std::env::temp_dir().join(format!("tasas-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("tasas")).unwrap();
+        std::fs::write(
+            dir.join("tasas/madrid-2026.json"),
+            r#"{"comunidad":"Madrid","anio":2026,"fuente":"prueba","pci":{"memoria":"99"}}"#,
+        )
+        .unwrap();
+        let t = tasas(Comunidad::Madrid, 2026, Some(&dir)).unwrap();
+        assert_eq!(t.fuente, "prueba");
+        assert_eq!(t.pci.unwrap().memoria, Some(dec!(99)));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

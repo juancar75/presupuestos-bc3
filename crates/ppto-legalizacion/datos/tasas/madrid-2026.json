@@ -1,0 +1,30 @@
+{
+  "comunidad": "Madrid",
+  "anio": 2026,
+  "fuente": "https://www.comunidad.madrid/industria/tasas-actividades-industriales-mineras ; https://sede.comunidad.madrid/inscripciones-registro/instalaciones-termicas-no-industriales (consultadas el 03/12/2026)",
+  "modelo": "030",
+  "pci": {
+    "proyecto": {
+      "tramos": [
+        { "hasta": "3005.06", "valor": "51.32" },
+        { "hasta": "6010.12", "valor": "91.67" },
+        { "hasta": "30050.61", "valor": "164.95" },
+        { "hasta": "60101.21", "valor": "238.23" },
+        { "hasta": "120202.42", "valor": "256.11" }
+      ],
+      "adicional": { "desde": "0", "importe": "12.85", "cada": "6010.12", "sumar_ultimo_tramo": false }
+    },
+    "memoria": "13.70"
+  },
+  "rite": {
+    "proyecto": {
+      "tramos": [
+        { "hasta": "6000", "valor": "15.60" },
+        { "hasta": "60000", "valor": "31.22" },
+        { "hasta": null, "valor": "52.04" }
+      ]
+    },
+    "memoria_vivienda": "3.12",
+    "memoria_otro": "6.24"
+  }
+}
