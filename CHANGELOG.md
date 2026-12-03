@@ -5,6 +5,9 @@ versionado [semántico](https://semver.org/lang/es/).
 
 ## [Sin publicar]
 
+### Cambiado
+- **Legalización**: el PEM de la instalación se ve siempre arriba, con dos opciones: del presupuesto (capítulos marcados) o forzado a mano, para ofrecer la legalización aparte. En PCI ya no aparece nada de RITE ni de frigoríficas (RSIF, registro frigorífico, circuito primario), ni en la ventana ni en el cálculo.
+
 ## [0.1.0-alpha.85] - 2026-12-02
 
 ### Añadido

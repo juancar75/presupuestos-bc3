@@ -322,6 +322,8 @@ En Obra → «Certificaciones…», si en una partida se mide más de lo contrat
 La ventana de legalización calcula la partida de un expediente con el baremo propio: horas por tarea a coste de cada perfil, desplazamientos, y tasas, EICI y visados repercutidos sin margen. Como instalador va a coste y el margen lo pone la obra.
 
 - **Editar el baremo**: horas por tarea, costes por perfil, viajes y tablas. Las memorias tienen su propia visita a obra y su propia jornada (0 = sin redondeo a jornadas).
+- **PEM de la instalación**: por defecto sale **del presupuesto**, de los capítulos marcados (despliegue «Capítulos que forman el PEM del presupuesto»). Si la legalización se ofrece aparte, en un presupuesto sin esos capítulos, marque **forzado** y escriba el PEM de la instalación: con él se calculan los honorarios por % y la tasa.
+- **Solo lo de la disciplina**: en PCI no aparece nada de RITE ni de frigoríficas (RSIF, registro frigorífico, circuito primario), ni en la ventana ni en la partida.
 - **Importar baremo…**: trae un `legalizacion.json` (de un compañero o de Claude). Cada año que trae sustituye al mismo año del baremo propio; los demás años se quedan.
 
 ## 13. Buenas prácticas y preguntas frecuentes

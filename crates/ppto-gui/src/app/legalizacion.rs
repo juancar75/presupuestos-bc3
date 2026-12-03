@@ -603,6 +603,8 @@ impl Aplicacion {
                             v.e.justificar_rite = v.e.justificar_rite_por_defecto();
                             v.e.circuitos_rsif = 0;
                             v.e.modelos_rsif = 0;
+                            v.e.registro_if = None;
+                            v.e.if_primario = false;
                             v.aplicar_lectura();
                         }
                         ui.separator();
@@ -648,9 +650,11 @@ impl Aplicacion {
                                 }
                             });
                             ui.label(
-                                RichText::new(
-                                    "No se leen: uso del DB SI 4, superficie, viviendas, revisiones, visitas y km. Circuitos RSIF: póngalo a 0 si no se supera la carga mínima.",
-                                )
+                                RichText::new(if v.e.disciplina == Disciplina::Rite {
+                                    "No se leen: viviendas, revisiones, visitas y km. Circuitos RSIF: póngalo a 0 si no se supera la carga mínima."
+                                } else {
+                                    "No se leen: uso del DB SI 4, superficie, revisiones, visitas y km."
+                                })
                                 .small()
                                 .weak(),
                             );
@@ -688,15 +692,45 @@ impl Aplicacion {
                             numero(ui, &mut v.e.viviendas);
                         }
                     });
-                    ui.collapsing(format!("PEM de la disciplina: {} €", eur(v.pem())), |ui| {
-                        ui.label("Marque los capítulos que forman la base (o escriba el PEM a mano):");
+                    // PEM: del presupuesto (capítulos marcados) o forzado a mano,
+                    // p. ej. cuando la legalización se ofrece aparte
+                    let del_presupuesto: Decimal = v.capitulos.iter().filter(|c| c.3).map(|c| c.2).sum();
+                    ui.horizontal(|ui| {
+                        ui.label(RichText::new("PEM de la instalación").strong()).on_hover_text(
+                            "Base de los honorarios por % y de la tasa. Sale de los capítulos marcados del presupuesto; \
+                             si la legalización se ofrece aparte, fuerce aquí el PEM de la instalación.",
+                        );
+                        let mut forzado = !v.pem_manual.trim().is_empty();
+                        if ui.radio(!forzado, format!("del presupuesto: {} €", eur(del_presupuesto))).clicked() {
+                            v.pem_manual.clear();
+                            forzado = false;
+                        }
+                        if ui.radio(forzado, "forzado:").clicked() && !forzado {
+                            v.pem_manual = texto(del_presupuesto);
+                        }
+                        ui.add(
+                            egui::TextEdit::singleline(&mut v.pem_manual)
+                                .hint_text("€ a mano")
+                                .desired_width(100.0),
+                        );
+                        ui.label("€");
+                    });
+                    if del_presupuesto.is_zero() && v.pem_manual.trim().is_empty() {
+                        ui.label(
+                            RichText::new(
+                                "Este presupuesto no tiene capítulos de la instalación: si la legalización va aparte, escriba el PEM forzado.",
+                            )
+                            .small()
+                            .color(Color32::from_rgb(220, 150, 40)),
+                        );
+                    }
+                    ui.collapsing("Capítulos que forman el PEM del presupuesto", |ui| {
+                        if v.capitulos.is_empty() {
+                            ui.label(RichText::new("El presupuesto no tiene capítulos con importe.").weak());
+                        }
                         for c in &mut v.capitulos {
                             ui.checkbox(&mut c.3, format!("{} {} — {} €", c.0, c.1, eur(c.2)));
                         }
-                        ui.horizontal(|ui| {
-                            ui.label("PEM a mano");
-                            caja(ui, &mut v.pem_manual, 100.0);
-                        });
                     });
                     egui::Grid::new("leg_datos").num_columns(4).show(ui, |ui| {
                         match v.e.disciplina {
@@ -748,6 +782,8 @@ impl Aplicacion {
                             }
                         }
                         ui.end_row();
+                        // Frigoríficas (RSIF) solo en RITE: en PCI no aparece nada térmico
+                        if v.e.disciplina == Disciplina::Rite {
                         ui.label("Circuitos RSIF").on_hover_text("Solo si la carga de refrigerante supera el mínimo del RSIF; 0 = sin justificación RSIF");
                         numero(ui, &mut v.e.circuitos_rsif);
                         ui.label("de ellos, modelos distintos");
@@ -802,6 +838,7 @@ impl Aplicacion {
                                 });
                             ui.checkbox(&mut v.e.atmosfera_artificial, "Cámaras de atmósfera artificial");
                             ui.end_row();
+                        }
                         }
                         if v.e.documento == Documento::Proyecto {
                             ui.label("Revisiones de arquitectura").on_hover_text(
