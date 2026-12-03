@@ -274,6 +274,60 @@ pub fn tasas(c: Comunidad, anio: i32, carpeta: Option<&Path>) -> Option<TasasPub
         .max_by_key(|t| t.anio)
 }
 
+/// Derechos de visado de un colegio: coeficientes por tramos acumulativos
+/// sobre el PEM y mínimos (sin IVA). La dirección de obra vale lo mismo que
+/// el proyecto.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct VisadoColegio {
+    pub colegio: String,
+    pub anio: i32,
+    pub fuente: String,
+    pub tramos: Vec<Tramo>,
+    pub minimo_proyecto: Decimal,
+    pub minimo_proyecto_y_direccion: Decimal,
+}
+
+impl VisadoColegio {
+    /// Derechos del proyecto y, si `direccion`, los de la dirección de obra:
+    /// cada uno el resultado de los tramos; con los mínimos del colegio.
+    pub fn derechos(&self, pem: Decimal, direccion: bool) -> (Decimal, Decimal) {
+        let v = crate::por_tramos(&self.tramos, pem)
+            .iter()
+            .map(|(_, _, k, parte)| *parte * *k)
+            .sum::<Decimal>()
+            .round_dp(2);
+        if direccion {
+            let mitad = (self.minimo_proyecto_y_direccion / Decimal::TWO).round_dp(2);
+            let x = v.max(mitad);
+            (x, x)
+        } else {
+            (v.max(self.minimo_proyecto), Decimal::ZERO)
+        }
+    }
+}
+
+const VISADO_INCLUIDO: &str = include_str!("../datos/visado/cogitim-2026.json");
+
+/// Derechos de visado del COGITIM: los de `carpeta/visado/*.json` del año
+/// más reciente que no pase `anio`, si los hay; si no, los incluidos.
+pub fn visado(anio: i32, carpeta: Option<&Path>) -> Option<VisadoColegio> {
+    let mut todos: Vec<VisadoColegio> = serde_json::from_str(VISADO_INCLUIDO).ok().into_iter().collect();
+    if let Some(dir) = carpeta
+        && let Ok(rd) = std::fs::read_dir(dir.join("visado"))
+    {
+        for f in rd.flatten() {
+            if let Some(v) = std::fs::read_to_string(f.path())
+                .ok()
+                .and_then(|s| serde_json::from_str::<VisadoColegio>(&s).ok())
+            {
+                todos.retain(|x| x.anio != v.anio);
+                todos.push(v);
+            }
+        }
+    }
+    todos.into_iter().filter(|v| v.anio <= anio).max_by_key(|v| v.anio)
+}
+
 #[cfg(test)]
 mod pruebas {
     use super::*;
@@ -309,6 +363,19 @@ mod pruebas {
         assert_eq!(p.importe(dec!(90000)), Some(dec!(175.33)));
         assert_eq!(p.importe(dec!(900000)), Some(dec!(424.48)));
         assert!(tasas(Comunidad::Andalucia, 2025, None).is_none());
+    }
+
+    #[test]
+    fn visado_cogitim_por_tramos_con_direccion_y_minimos() {
+        let v = visado(2026, None).unwrap();
+        // 80.000: 30.050×0,00255 + 30.050×0,00216 + 19.900×0,00178 = 76,63 + 64,91 + 35,42
+        let (p, d) = v.derechos(dec!(80000), true);
+        assert_eq!(p, dec!(176.96));
+        assert_eq!(d, p, "la dirección de obra vale lo mismo");
+        // PEM pequeño: mínimos 30 (solo proyecto) y 50 (proyecto y dirección)
+        assert_eq!(v.derechos(dec!(5000), false), (dec!(30), dec!(0)));
+        assert_eq!(v.derechos(dec!(5000), true), (dec!(25), dec!(25)));
+        assert!(visado(2025, None).is_none());
     }
 
     #[test]

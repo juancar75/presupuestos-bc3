@@ -71,7 +71,7 @@ fn t(hasta: Option<Decimal>, valor: Decimal) -> Tramo {
 }
 
 /// Parte de la base en cada tramo acumulativo: `(desde, hasta, valor, base_en_tramo)`.
-fn por_tramos(tramos: &[Tramo], base: Decimal) -> Vec<(Decimal, Option<Decimal>, Decimal, Decimal)> {
+pub(crate) fn por_tramos(tramos: &[Tramo], base: Decimal) -> Vec<(Decimal, Option<Decimal>, Decimal, Decimal)> {
     let mut r = Vec::new();
     let mut desde = Decimal::ZERO;
     for tr in tramos {
@@ -92,7 +92,7 @@ fn por_tramos(tramos: &[Tramo], base: Decimal) -> Vec<(Decimal, Option<Decimal>,
 }
 
 /// Valor del primer tramo de escalón que contiene `x`; `None` si lo supera.
-fn escalon(tramos: &[Tramo], x: Decimal) -> Option<Decimal> {
+pub(crate) fn escalon(tramos: &[Tramo], x: Decimal) -> Option<Decimal> {
     tramos
         .iter()
         .find(|tr| tr.hasta.is_none_or(|h| x <= h))
@@ -2114,22 +2114,39 @@ fn repercutidos(b: &Baremo, e: &Expediente, avisos: &mut Vec<String>) -> Vec<Lin
     }
     let visado_obligatorio = e.disciplina == Disciplina::Pci && e.comunidad.reglas().visado_obligatorio_pci;
     if proyecto && (e.visar || visado_obligatorio) {
-        let visado: Decimal = por_tramos(&b.visado, e.pem)
-            .iter()
-            .map(|(_, _, k, parte)| *parte * *k)
-            .sum();
+        // Derechos públicos del COGITIM del año si los hay; si no, el baremo
+        let carpeta = ruta().and_then(|r| r.parent().map(Path::to_path_buf));
+        let (vp, vd, de) = match comunidades::visado(b.anio, carpeta.as_deref()) {
+            Some(col) => {
+                let (p, dd) = col.derechos(e.pem, b.visado_direccion_obra);
+                (
+                    p,
+                    dd,
+                    format!(" ({} {})", col.colegio.split(' ').next().unwrap_or("colegio"), col.anio),
+                )
+            }
+            None => {
+                let v: Decimal = por_tramos(&b.visado, e.pem)
+                    .iter()
+                    .map(|(_, _, k, parte)| *parte * *k)
+                    .sum();
+                (
+                    v,
+                    if b.visado_direccion_obra { v } else { Decimal::ZERO },
+                    String::new(),
+                )
+            }
+        };
         fijo(
             &mut r,
-            format!("Derechos de visado del proyecto (PEM {})", eur(e.pem)),
-            visado,
+            format!("Derechos de visado del proyecto (PEM {}){de}", eur(e.pem)),
+            vp,
         );
-        if b.visado_direccion_obra {
-            fijo(
-                &mut r,
-                "Derechos de visado del certificado de dirección de obra".into(),
-                visado,
-            );
-        }
+        fijo(
+            &mut r,
+            format!("Derechos de visado del certificado de dirección de obra{de}"),
+            vd,
+        );
     }
     r
 }
