@@ -34,8 +34,10 @@ use std::path::{Path, PathBuf};
 
 pub mod comunidades;
 mod lectura;
+pub mod sencillo;
 pub use comunidades::{Comunidad, Inspeccion};
 pub use lectura::{Lectura, Pista, leer_presupuesto};
+pub use sencillo::{Semaforo, Sencillo, TipoEdificio, sencillo};
 
 /// Fichero del baremo en la carpeta de configuración.
 pub const FICHERO: &str = "legalizacion.json";
@@ -1250,7 +1252,7 @@ impl Calculo {
 }
 
 /// Número sin ceros sobrantes («25», «0,7», «0,26»).
-fn corto(v: Decimal) -> String {
+pub(crate) fn corto(v: Decimal) -> String {
     let n = v.normalize();
     num(n, n.scale())
 }

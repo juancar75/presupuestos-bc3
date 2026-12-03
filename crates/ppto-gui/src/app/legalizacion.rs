@@ -13,7 +13,7 @@ use ppto_core::Decimal;
 use ppto_core::formato::{eur, leer, num};
 use ppto_legalizacion::{
     Baremo, Baremos, Calculo, Comunidad, Disciplina, Documento, EstadoPaso, Expediente, Lectura, Refrigerante,
-    RegistroIf, Rol, Tamano, Tipo, Tramo, Uso, UsoPci, aplicar, calcular, capitulos, pasos,
+    RegistroIf, Rol, Semaforo, Tamano, Tipo, TipoEdificio, Tramo, Uso, UsoPci, aplicar, calcular, capitulos, pasos,
 };
 use std::path::PathBuf;
 
@@ -188,9 +188,29 @@ pub(super) struct VentanaLegalizacion {
     tramos: Vec<(String, String)>,
     tramos_memoria: Vec<(String, String)>,
     mensaje: Option<(String, bool)>,
+    /// Modo sencillo (para quien no es ingeniero) o experto.
+    sencillo: bool,
+    tipo: Option<TipoEdificio>,
+    direccion: String,
 }
 
 impl VentanaLegalizacion {
+    #[cfg(test)]
+    pub(super) fn modo_sencillo_de_prueba(&mut self) {
+        self.sencillo = true;
+        self.tipo = Some(TipoEdificio::Colegio);
+        self.direccion = "prueba".into();
+        TipoEdificio::Colegio.aplicar(&mut self.e);
+        self.e.disciplina = Disciplina::Pci;
+        self.superficie = "5000".into();
+        self.e.pci_bie = true;
+    }
+
+    #[cfg(test)]
+    pub(super) fn documento(&self) -> Documento {
+        self.e.documento
+    }
+
     pub fn abrir(p: &ppto_core::Presupuesto) -> Self {
         let ruta = ppto_legalizacion::ruta();
         let anio = ppto_biblioteca::anio(&ppto_biblioteca::hoy());
@@ -215,6 +235,9 @@ impl VentanaLegalizacion {
             tramos: Vec::new(),
             tramos_memoria: Vec::new(),
             mensaje: None,
+            sencillo: false,
+            tipo: None,
+            direccion: String::new(),
         };
         v.recargar();
         v.leer_capitulos(p);
@@ -496,6 +519,32 @@ impl Aplicacion {
             .resizable(true)
             .show(ctx, |ui| {
                 let baremo = v.baremo();
+                // Modo: sencillo (comercial) o experto (ingeniería), recordado
+                let id_modo = egui::Id::new("leg_modo_sencillo");
+                if v.tipo.is_none() && v.direccion.is_empty() {
+                    v.sencillo = ui.ctx().data_mut(|d| *d.get_persisted_mut_or(id_modo, v.sencillo));
+                }
+                ui.horizontal(|ui| {
+                    ui.label("Modo:");
+                    let antes = v.sencillo;
+                    ui.selectable_value(&mut v.sencillo, true, "Sencillo")
+                        .on_hover_text("Preguntas en palabras llanas; el programa decide y explica. Sin horas ni márgenes a la vista");
+                    ui.selectable_value(&mut v.sencillo, false, "Experto")
+                        .on_hover_text("Todos los datos, el baremo y el descompuesto");
+                    if antes != v.sencillo {
+                        let s = v.sencillo;
+                        ui.ctx().data_mut(|d| d.insert_persisted(id_modo, s));
+                    }
+                });
+                ui.separator();
+                if v.sencillo {
+                    egui::ScrollArea::vertical().show(ui, |ui| {
+                        if let Some(c) = modo_sencillo(&mut v, ui, &baremo, &self.p) {
+                            crear = Some(c);
+                        }
+                    });
+                    return;
+                }
                 egui::ScrollArea::vertical().show(ui, |ui| {
                     // Baremo
                     ui.horizontal(|ui| {
@@ -1073,4 +1122,191 @@ impl Aplicacion {
             self.ventana_legalizacion = Some(v);
         }
     }
+}
+
+/// Pantalla del modo sencillo. Devuelve la partida a crear si se pulsa.
+fn modo_sencillo(
+    v: &mut VentanaLegalizacion,
+    ui: &mut egui::Ui,
+    baremo: &Baremo,
+    p: &ppto_core::Presupuesto,
+) -> Option<(Disciplina, Calculo)> {
+    let mut crear = None;
+    egui::Grid::new("leg_sencillo")
+        .num_columns(2)
+        .spacing([12.0, 8.0])
+        .show(ui, |ui| {
+            ui.label("¿Qué hay que legalizar?");
+            ui.horizontal(|ui| {
+                ui.radio_value(&mut v.e.disciplina, Disciplina::Pci, "🧯 Protección contra incendios");
+                ui.radio_value(&mut v.e.disciplina, Disciplina::Rite, "❄ Climatización / calefacción");
+            });
+            ui.end_row();
+
+            ui.label("¿Dónde está?");
+            ui.horizontal(|ui| {
+                egui::ComboBox::from_id_salt("leg_s_comunidad")
+                    .selected_text(v.e.comunidad.nombre())
+                    .show_ui(ui, |ui| {
+                        for c in Comunidad::TODAS {
+                            ui.selectable_value(&mut v.e.comunidad, c, c.nombre());
+                        }
+                    });
+                ui.add(
+                    egui::TextEdit::singleline(&mut v.direccion)
+                        .hint_text("Dirección o referencia catastral (para el expediente)")
+                        .desired_width(320.0),
+                );
+            });
+            ui.end_row();
+
+            ui.label("¿Qué es el edificio?");
+            ui.horizontal_wrapped(|ui| {
+                for t in TipoEdificio::TODOS {
+                    if ui.selectable_label(v.tipo == Some(t), t.nombre()).clicked() {
+                        v.tipo = Some(t);
+                        t.aplicar(&mut v.e);
+                    }
+                }
+            });
+            ui.end_row();
+
+            match v.e.disciplina {
+                Disciplina::Pci => {
+                    ui.label("Superficie construida (m²)")
+                        .on_hover_text("La del Catastro: la que figura en la ficha del inmueble");
+                    ui.add(egui::TextEdit::singleline(&mut v.superficie).desired_width(90.0));
+                    ui.end_row();
+                    ui.label("¿Qué hay instalado?");
+                    ui.vertical(|ui| {
+                        ui.checkbox(&mut v.e.pci_bie, "Bocas de incendio (manguera en armario rojo)");
+                        if v.e.pci_bie {
+                            ui.checkbox(&mut v.e.pci_bie_unica_25, "    Solo una, de 25 mm");
+                        }
+                        ui.checkbox(&mut v.e.pci_deteccion, "Detectores en el techo, pulsadores y sirenas");
+                        ui.checkbox(
+                            &mut v.e.presion_diferencial,
+                            "Escalera presurizada (ventilador que mete aire en la escalera)",
+                        );
+                    });
+                    ui.end_row();
+                }
+                Disciplina::Rite => {
+                    ui.label("Potencia de los equipos (kW)")
+                        .on_hover_text("Suma de las placas de características: la mayor entre calor y frío");
+                    ui.horizontal(|ui| {
+                        ui.label("calor");
+                        ui.add(egui::TextEdit::singleline(&mut v.potencia_calor).desired_width(70.0));
+                        ui.label("frío");
+                        ui.add(egui::TextEdit::singleline(&mut v.potencia_frio).desired_width(70.0));
+                    });
+                    ui.end_row();
+                }
+            }
+
+            ui.label("Importe de la instalación");
+            ui.horizontal(|ui| {
+                let del_presupuesto: Decimal = v.capitulos.iter().filter(|c| c.3).map(|c| c.2).sum();
+                if del_presupuesto.is_zero() {
+                    ui.add(
+                        egui::TextEdit::singleline(&mut v.pem_manual)
+                            .hint_text("€")
+                            .desired_width(100.0),
+                    );
+                    ui.label(
+                        RichText::new("(no hay capítulos en esta obra: escríbalo)")
+                            .small()
+                            .weak(),
+                    );
+                } else {
+                    let mut a_mano = !v.pem_manual.trim().is_empty();
+                    if ui
+                        .radio(!a_mano, format!("el del presupuesto: {} €", eur(del_presupuesto)))
+                        .clicked()
+                    {
+                        v.pem_manual.clear();
+                        a_mano = false;
+                    }
+                    if ui.radio(a_mano, "otro:").clicked() && !a_mano {
+                        v.pem_manual = texto(del_presupuesto);
+                    }
+                    ui.add(
+                        egui::TextEdit::singleline(&mut v.pem_manual)
+                            .hint_text("€")
+                            .desired_width(100.0),
+                    );
+                }
+            });
+            ui.end_row();
+        });
+
+    // El programa decide el documento
+    let mut e = v.expediente();
+    let exigido = match e.disciplina {
+        Disciplina::Pci => e.documento_pci().map(|(d, _)| d),
+        Disciplina::Rite => e.documento_exigido().flatten(),
+    };
+    if let Some(d) = exigido
+        && d != v.e.documento
+    {
+        v.e.documento = d;
+        if d == Documento::Proyecto {
+            v.e.visitas_obra = baremo.visitas_proyecto;
+        }
+        v.e.justificar_rite = v.e.justificar_rite_por_defecto();
+        e = v.expediente();
+    }
+    v.e.pci_inspeccionable = !e.inspeccion_memoria().is_empty();
+    e.pci_inspeccionable = v.e.pci_inspeccionable;
+    e.repercutir = true;
+
+    let r = ppto_legalizacion::sencillo(baremo, &e, v.tipo);
+    ui.add_space(8.0);
+    let (marca, color, que) = match r.semaforo {
+        Semaforo::Verde => ("●", Color32::from_rgb(80, 175, 110), "Se puede ofertar"),
+        Semaforo::Naranja => (
+            "●",
+            Color32::from_rgb(230, 150, 60),
+            "Se puede ofertar, pero queda marcada para revisión",
+        ),
+        Semaforo::Rojo => (
+            "●",
+            Color32::from_rgb(200, 80, 70),
+            "Consultar con ingeniería antes de ofertar",
+        ),
+    };
+    ui.horizontal(|ui| {
+        ui.label(RichText::new(marca).size(22.0).color(color));
+        ui.label(RichText::new(que).strong().color(color));
+    });
+    ui.label(RichText::new(&r.frase).size(15.0));
+    for m in &r.motivos {
+        ui.label(RichText::new(format!("• {m}")).small().color(color));
+    }
+    if let Some((m, error)) = &v.mensaje {
+        let col = if *error {
+            Color32::from_rgb(220, 80, 60)
+        } else {
+            Color32::from_rgb(80, 175, 110)
+        };
+        ui.label(RichText::new(m).color(col));
+    }
+    ui.add_space(6.0);
+    let codigo = ppto_legalizacion::codigo_partida(e.disciplina);
+    let rotulo = if p.conceptos.contains_key(&codigo) {
+        format!("Sustituir la partida {codigo} en la oferta")
+    } else {
+        format!("Poner la legalización en la oferta ({codigo})")
+    };
+    if ui
+        .add_enabled(
+            baremo.anio != 0 && r.semaforo != Semaforo::Rojo,
+            egui::Button::new(rotulo),
+        )
+        .on_disabled_hover_text("En rojo: consulte con ingeniería (o pase a modo experto)")
+        .clicked()
+    {
+        crear = Some((e.disciplina, calcular(baremo, &e)));
+    }
+    crear
 }

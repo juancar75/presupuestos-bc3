@@ -6,6 +6,9 @@ versionado [semántico](https://semver.org/lang/es/).
 ## [Sin publicar]
 
 ### Añadido
+- **Legalización en modo sencillo** (para quien no es ingeniero) o **experto**, a elegir y recordado: preguntas en palabras llanas, el programa decide memoria o proyecto, lo explica en una frase con el precio y pone un semáforo (verde, naranja con motivo, rojo «consultar con ingeniería» sin dejar crear la partida). Sin horas ni márgenes a la vista.
+
+### Añadido
 - **Legalización por comunidades**: Madrid, Aragón, Castilla-La Mancha, Andalucía, Cataluña y País Vasco, con sus reglas (quién presenta y dónde, inspección inicial, visado, norma) y sus **tasas públicas por año** en ficheros de datos con la fuente (Madrid, Castilla-La Mancha y Andalucía 2026). Las tasas del año sustituyen a las del baremo; fuera de Madrid no hay EICI. Nuevo paso «Comunidad y trámite».
 - **Derechos de visado del COGITIM** con su tabla pública (tramos acumulativos sobre el PEM, mínimos de 30 € y 50 €): proyecto y dirección de obra por el mismo importe.
 
