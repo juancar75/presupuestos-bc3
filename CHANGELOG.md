@@ -5,6 +5,9 @@ versionado [semántico](https://semver.org/lang/es/).
 
 ## [Sin publicar]
 
+### Cambiado
+- **Legalización PCI (Madrid)**: la detección voluntaria ya no obliga a proyecto (decide el uso, Orden de 12/03/2014 art. 4.2). La presión diferencial con memoria pide memoria inspeccionable, y el paso de inspección explica todos los casos (Res. 14/11/2014 y 11/04/2019).
+
 ## [0.1.0-alpha.87] - 2026-12-03
 
 ### Añadido

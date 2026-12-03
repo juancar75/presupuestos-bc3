@@ -823,7 +823,7 @@ impl Aplicacion {
                                     .on_hover_text("Cálculo de cobertura y de baterías");
                                 if v.e.documento == Documento::Memoria {
                                     ui.checkbox(&mut v.e.pci_inspeccionable, "Memoria inspeccionable").on_hover_text(
-                                        "Aumenta recorridos de evacuación o superficie de sectorización: EICI con tarifa de proyecto y visita de la OCA",
+                                        "La EICI la inspecciona antes del registro (tarifa de proyecto y visita) si la instalación aumenta la superficie de sectorización o los recorridos de evacuación, es un almacén (Res. 14/11/2014), o es detección y alarma de escaleras, presión diferencial, extinción de campanas, cortinas de agua en caja escénica o control de humos (Res. 11/04/2019)",
                                     );
                                 }
                             }
