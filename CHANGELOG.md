@@ -5,6 +5,8 @@ versionado [semántico](https://semver.org/lang/es/).
 
 ## [Sin publicar]
 
+## [0.1.0-alpha.88] - 2026-12-03
+
 ### Añadido
 - **Legalización en modo sencillo** (para quien no es ingeniero) o **experto**, a elegir y recordado: preguntas en palabras llanas, el programa decide memoria o proyecto, lo explica en una frase con el precio y pone un semáforo (verde, naranja con motivo, rojo «consultar con ingeniería» sin dejar crear la partida). Sin horas ni márgenes a la vista. Casuística: nueva o existente (regularización: tasa doble en Andalucía, acta de OCA en Aragón), solo extintores y luces, campana de cocina, control de humos y compensación de sector o recorridos (memoria inspeccionable en Madrid), nº de sistemas automático; en RITE, viviendas, sala de máquinas, gas refrigerante por el edificio (primario frigorífico en expansión directa: RSIF y EICI con primario frío; no en aire-agua ni enfriadoras) y su refrigerante; máquina de frío por tipo (expansión directa, aire-agua monobloc o enfriadora, aerotermia bibloc) con la carga de gas frente al límite del RSIF (art. 2.2, 2.3.c, 2.5, 21.5 y 21.6); modificación de expediente.
 
