@@ -5,6 +5,9 @@ versionado [semántico](https://semver.org/lang/es/).
 
 ## [Sin publicar]
 
+### Añadido
+- **Legalización en Galicia**: presenta la empresa instaladora en la sede de la Xunta (IN622B RITE, IN620C PCI). Tasas 2026 por fórmula: RITE 25 € + 0,6 €/kW (32.19.08), PCI 25 € + 0,01 €/m² (32.19.11) y regularización +35 % (32.19.82). Inspección inicial RITE solo con más de 5.000 kW en calor o 1.000 kW en frío (Orden de 24/02/2010, art. 6.1). Las tasas por fórmula y el recargo de regularización sirven para cualquier comunidad desde su fichero de datos.
+
 ## [0.1.0-alpha.89] - 2026-12-04
 
 ### Cambiado

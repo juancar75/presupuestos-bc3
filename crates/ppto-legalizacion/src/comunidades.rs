@@ -24,6 +24,7 @@ pub enum Comunidad {
     Andalucia,
     Cataluna,
     PaisVasco,
+    Galicia,
 }
 
 /// Inspección inicial por una entidad (EICI u OCA) antes del registro.
@@ -35,6 +36,9 @@ pub enum Inspeccion {
     ConProyecto,
     /// Por encima de 70 kW (RITE).
     Mas70kW,
+    /// RITE en Galicia: más de 5.000 kW en calor o 1.000 kW en frío (Orden
+    /// de 24/02/2010, art. 6.1).
+    GranPotencia,
     /// La comunidad no la exige en lo consultado.
     No,
     /// Sin confirmar en las fuentes leídas.
@@ -65,13 +69,14 @@ pub struct Reglas {
 }
 
 impl Comunidad {
-    pub const TODAS: [Comunidad; 6] = [
+    pub const TODAS: [Comunidad; 7] = [
         Comunidad::Madrid,
         Comunidad::Aragon,
         Comunidad::CastillaLaMancha,
         Comunidad::Andalucia,
         Comunidad::Cataluna,
         Comunidad::PaisVasco,
+        Comunidad::Galicia,
     ];
 
     pub fn nombre(self) -> &'static str {
@@ -87,6 +92,7 @@ impl Comunidad {
             Self::Andalucia => "andalucia",
             Self::Cataluna => "cataluna",
             Self::PaisVasco => "pais-vasco",
+            Self::Galicia => "galicia",
         }
     }
 
@@ -174,6 +180,19 @@ impl Comunidad {
                     "Decreto Legislativo 1/2025 (texto refundido de tasas de Euskadi), arts. 129 y 132, pág. 44-45: la tasa de industria solo grava las actividades que requieren autorización administrativa, no las declaraciones responsables",
                 ),
             },
+            Self::Galicia => Reglas {
+                nombre: "Galicia",
+                presenta_pci: "La empresa instaladora, en la sede electrónica de la Xunta (procedimiento IN620C), con su certificado y el contrato de mantenimiento; tasa 32.19.11",
+                presenta_rite: "La empresa instaladora, en la sede electrónica de la Xunta ante la Xefatura Territorial (procedimiento IN622B); tasa 32.19.08. De 5 a 70 kW memoria técnica (anexo III); más de 70 kW proyecto y certificado visado",
+                eici: false,
+                inspeccion_pci: Inspeccion::No,
+                inspeccion_rite: Inspeccion::GranPotencia,
+                visado_obligatorio_pci: false,
+                norma_pci: "RIPCI (RD 513/2017) y Resolución de 05/12/2018 (DOG n.º 241, 19/12/2018), procedimiento IN620C",
+                norma_rite: "Orden de 24/02/2010 (DOG n.º 53, 18/03/2010): art. 3 memoria o proyecto; art. 6.1 inspección inicial solo con más de 5.000 kW en calor, 1.000 kW en frío o 400 kW solares",
+                pendiente: "Nivel de riesgo de la tasa PCI 32.19.11 en uso no industrial; si se suma la 30.02.00 (primera inscripción, 10,47 €)",
+                sin_tasa: None,
+            },
         }
     }
 }
@@ -220,11 +239,30 @@ impl Escala {
     }
 }
 
+/// Tasa por fórmula, igual con memoria o proyecto: `fijo + por_kw × potencia
+/// + por_m2 × superficie` (Galicia).
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Lineal {
+    pub fijo: Decimal,
+    pub por_kw: Decimal,
+    pub por_m2: Decimal,
+    /// Código de la tarifa, para el resumen.
+    pub codigo: String,
+}
+
+impl Lineal {
+    pub fn importe(&self, kw: Decimal, m2: Decimal) -> Decimal {
+        (self.fijo + self.por_kw * kw + self.por_m2 * m2).round_dp(2)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct TasaPci {
     pub proyecto: Option<Escala>,
     pub memoria: Option<Decimal>,
+    pub lineal: Option<Lineal>,
 }
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
@@ -233,6 +271,7 @@ pub struct TasaRite {
     pub proyecto: Option<Escala>,
     pub memoria_vivienda: Option<Decimal>,
     pub memoria_otro: Option<Decimal>,
+    pub lineal: Option<Lineal>,
 }
 
 /// Tasas públicas de una comunidad en un año.
@@ -247,13 +286,17 @@ pub struct TasasPublicas {
     pub pci: Option<TasaPci>,
     #[serde(default)]
     pub rite: Option<TasaRite>,
+    /// Recargo en % de la tasa al regularizar una instalación existente.
+    #[serde(default)]
+    pub recargo_regularizacion: Option<Decimal>,
 }
 
 /// Ficheros incluidos en el programa.
-const INCLUIDAS: [&str; 3] = [
+const INCLUIDAS: [&str; 4] = [
     include_str!("../datos/tasas/madrid-2026.json"),
     include_str!("../datos/tasas/castilla-la-mancha-2026.json"),
     include_str!("../datos/tasas/andalucia-2026.json"),
+    include_str!("../datos/tasas/galicia-2026.json"),
 ];
 
 /// Todas las tasas incluidas.
