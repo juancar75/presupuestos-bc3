@@ -3822,3 +3822,15 @@ fn legalizacion_en_modo_sencillo_decide_el_documento() {
         ppto_legalizacion::Documento::Proyecto
     );
 }
+
+#[test]
+fn legalizacion_sin_baremo_aplica_las_tasas_publicas() {
+    let app = Aplicacion::sin_ventana();
+    let mut v = legalizacion::VentanaLegalizacion::abrir(&app.p);
+    // Memoria RITE de otro uso en Madrid, 2026: 6,24 €
+    if ppto_biblioteca::anio(&ppto_biblioteca::hoy()) == 2026 {
+        assert_eq!(v.tasa_rite_sin_baremo(), Some(rust_decimal::Decimal::new(624, 2)));
+    } else {
+        assert!(v.tasa_rite_sin_baremo().is_some());
+    }
+}

@@ -5,6 +5,9 @@ versionado [semántico](https://semver.org/lang/es/).
 
 ## [Sin publicar]
 
+### Corregido
+- **Legalización sin baremo propio**: aplica igualmente las tasas, EICI y visado públicos del año; en modo sencillo el semáforo sale en rojo con el motivo y un botón para crear la plantilla del baremo (antes salía a 0 € sin explicar por qué).
+
 ### Añadido
 - **Comunitat Valenciana** en la legalización: RITE por comunicación de la instaladora (procedimientos 450, G22742 y G94685 de la sede de la Generalitat). Tasa, inspección inicial y procedimiento de PCI no industrial por confirmar (la Ley 20/2017, art. 20.1-4, no trae concepto para comunicaciones): el programa avisa y deja el semáforo en naranja.
 
