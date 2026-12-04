@@ -5,6 +5,8 @@ versionado [semántico](https://semver.org/lang/es/).
 
 ## [Sin publicar]
 
+## [0.1.0-alpha.91] - 2026-12-04
+
 ### Corregido
 - **Legalización sin baremo propio**: aplica igualmente las tasas, EICI y visado públicos del año; en modo sencillo el semáforo sale en rojo con el motivo y un botón para crear la plantilla del baremo (antes salía a 0 € sin explicar por qué).
 
