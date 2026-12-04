@@ -1,0 +1,13 @@
+{
+  "comunidad": "Galicia",
+  "anio": 2026,
+  "fuente": "Tarifas de tasas vigentes para 2026 de la Axencia Tributaria de Galicia (Lei 6/2003, anexo 2): 32.19.08 instalaciones térmicas en edificios, 32.19.11 protección contra incendios, 32.19.82 regularización +35 %; procedimientos IN622B e IN620C de sede.xunta.gal (consultados el 04/12/2026)",
+  "modelo": "Pago en la sede electrónica de la Xunta (tasa 32.19.xx)",
+  "pci": {
+    "lineal": { "fijo": "25", "por_m2": "0.01", "codigo": "32.19.11" }
+  },
+  "rite": {
+    "lineal": { "fijo": "25", "por_kw": "0.6", "codigo": "32.19.08" }
+  },
+  "recargo_regularizacion": "35"
+}

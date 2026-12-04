@@ -1882,6 +1882,11 @@ fn eici_pci_proyecto(b: &Baremo, e: &Expediente) -> Option<Decimal> {
 
 /// Tasas, EICI y OCA según la comunidad: las tasas públicas del año (si
 /// están) sustituyen a las del baremo; fuera de Madrid no hay EICI.
+/// RITE en Galicia: inspección inicial (Orden de 24/02/2010, art. 6.1).
+fn gran_potencia(e: &Expediente) -> bool {
+    e.potencia_calor_kw > d(5000) || e.potencia_frio_kw > d(1000)
+}
+
 fn aplicar_comunidad(b: &Baremo, e: &Expediente, l: &mut Vec<Linea>, avisos: &mut Vec<String>) {
     let reglas = e.comunidad.reglas();
     if !reglas.eici {
@@ -1900,6 +1905,13 @@ fn aplicar_comunidad(b: &Baremo, e: &Expediente, l: &mut Vec<Linea>, avisos: &mu
         match e.disciplina {
             Disciplina::Pci => {
                 let p = t.pci.as_ref()?;
+                if let Some(f) = &p.lineal {
+                    return Some(importe_fijo(
+                        format!("{prefijo} ({}: {} m²; tasa {etiqueta})", f.codigo, corto(e.superficie)),
+                        f.importe(Decimal::ZERO, e.superficie),
+                        Tipo::Repercutido,
+                    ));
+                }
                 if proyecto {
                     p.proyecto.as_ref()?.importe(e.pem).map(|v| {
                         importe_fijo(
@@ -1915,6 +1927,13 @@ fn aplicar_comunidad(b: &Baremo, e: &Expediente, l: &mut Vec<Linea>, avisos: &mu
             }
             Disciplina::Rite => {
                 let r = t.rite.as_ref()?;
+                if let Some(f) = &r.lineal {
+                    return Some(importe_fijo(
+                        format!("{prefijo} ({}: {} kW; tasa {etiqueta})", f.codigo, corto(e.potencia())),
+                        f.importe(e.potencia(), Decimal::ZERO),
+                        Tipo::Repercutido,
+                    ));
+                }
                 if proyecto {
                     r.proyecto.as_ref()?.importe(e.pem).map(|v| {
                         importe_fijo(
@@ -1958,6 +1977,16 @@ fn aplicar_comunidad(b: &Baremo, e: &Expediente, l: &mut Vec<Linea>, avisos: &mu
         }
         None => {}
     }
+    if e.comunidad == Comunidad::Galicia && e.disciplina == Disciplina::Pci && e.repercutir {
+        avisos.push(
+            "Galicia: la tasa 32.19.11 suma además 10 € por nivel de riesgo; en uso no industrial confirme el nivel con la Xefatura Territorial.".into(),
+        );
+    }
+    if e.comunidad == Comunidad::Galicia && e.modificacion && !e.existente && e.repercutir {
+        avisos.push(
+            "Galicia: una modificación paga la tasa sobre la variación (32.19.34 PCI, 32.19.36 RITE): ajuste kW o m² a lo que cambia.".into(),
+        );
+    }
     if e.modificacion && !e.existente {
         avisos.push(format!(
             "Modificación de una instalación ya registrada: aporte el nº de expediente anterior. {}",
@@ -1974,6 +2003,13 @@ fn aplicar_comunidad(b: &Baremo, e: &Expediente, l: &mut Vec<Linea>, avisos: &mu
                 for x in l.iter_mut().filter(|x| x.resumen.starts_with(prefijo)) {
                     x.precio *= Decimal::TWO;
                     x.resumen.push_str(", regularización ×2 (tarifa 7.4)");
+                }
+            }
+            _ if publicas.as_ref().is_some_and(|t| t.recargo_regularizacion.is_some()) => {
+                let pct = publicas.as_ref().and_then(|t| t.recargo_regularizacion).unwrap_or_default();
+                for x in l.iter_mut().filter(|x| x.resumen.starts_with(prefijo)) {
+                    x.precio = (x.precio * (Decimal::ONE_HUNDRED + pct) / Decimal::ONE_HUNDRED).round_dp(2);
+                    x.resumen.push_str(&format!(", regularización +{} %", corto(pct)));
                 }
             }
             Comunidad::Aragon => avisos.push(
@@ -1999,6 +2035,7 @@ fn aplicar_comunidad(b: &Baremo, e: &Expediente, l: &mut Vec<Linea>, avisos: &mu
         && match oca {
             Inspeccion::Siempre => true,
             Inspeccion::Mas70kW => e.potencia() > d(70),
+            Inspeccion::GranPotencia => gran_potencia(e),
             Inspeccion::ConProyecto => proyecto,
             Inspeccion::No | Inspeccion::AConfirmar => false,
         };
@@ -2464,6 +2501,14 @@ pub fn pasos(b: &Baremo, e: &Expediente) -> Vec<Paso> {
                     "Sí: más de 70 kW, inspección inicial de una OCA.".to_owned()
                 } else {
                     "No: 70 kW o menos.".to_owned()
+                },
+            ),
+            Inspeccion::GranPotencia => (
+                Hecho,
+                if gran_potencia(e) {
+                    "Sí: más de 5.000 kW en calor o 1.000 kW en frío, inspección inicial de una OCA.".to_owned()
+                } else {
+                    "No: solo por encima de 5.000 kW en calor o 1.000 kW en frío (o 400 kW solares).".to_owned()
                 },
             ),
             Inspeccion::No => (Hecho, "No consta inspección inicial en esta comunidad.".to_owned()),

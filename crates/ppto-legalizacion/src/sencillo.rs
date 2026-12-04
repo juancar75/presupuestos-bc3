@@ -328,4 +328,46 @@ mod pruebas {
             assert!(i.is_none_or(|i| i.estado == EstadoPaso::Hecho));
         }
     }
+
+    #[test]
+    fn galicia_tasa_por_potencia_y_superficie() {
+        let b = Baremo::ejemplo(2026);
+        let mut e = Expediente::nuevo(Disciplina::Rite, Documento::Proyecto, dec!(80000));
+        TipoEdificio::Oficina.aplicar(&mut e);
+        e.potencia_calor_kw = dec!(120);
+        e.repercutir = true;
+        e.comunidad = Comunidad::Galicia;
+        let c = calcular(&b, &e);
+        let t = c
+            .lineas()
+            .find(|l| l.resumen.starts_with("Tasa de registro RITE"))
+            .unwrap();
+        // 25 + 0,6 × 120 kW
+        assert_eq!(t.importe(), dec!(97), "{}", t.resumen);
+        assert!(!c.lineas().any(|l| l.resumen.starts_with("EICI")));
+        let p = pasos(&b, &e);
+        let i = p.iter().find(|p| p.titulo.ends_with("Inspección inicial")).unwrap();
+        assert!(i.detalle.starts_with("No"), "{}", i.detalle);
+        // Regularización: +35 %
+        e.existente = true;
+        let t = calcular(&b, &e)
+            .lineas()
+            .find(|l| l.resumen.starts_with("Tasa de registro RITE"))
+            .unwrap()
+            .importe();
+        assert_eq!(t, dec!(130.95));
+        // PCI: 25 + 0,01 × 2.000 m², con aviso del nivel de riesgo
+        let mut e = Expediente::nuevo(Disciplina::Pci, Documento::Proyecto, dec!(60000));
+        TipoEdificio::Colegio.aplicar(&mut e);
+        e.superficie = dec!(2000);
+        e.repercutir = true;
+        e.comunidad = Comunidad::Galicia;
+        let c = calcular(&b, &e);
+        let t = c
+            .lineas()
+            .find(|l| l.resumen.starts_with("Tasa de registro PCI"))
+            .unwrap();
+        assert_eq!(t.importe(), dec!(45));
+        assert!(c.avisos.iter().any(|a| a.contains("nivel de riesgo")));
+    }
 }
