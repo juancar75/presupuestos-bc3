@@ -25,6 +25,7 @@ pub enum Comunidad {
     Cataluna,
     PaisVasco,
     Galicia,
+    Valenciana,
 }
 
 /// Inspección inicial por una entidad (EICI u OCA) antes del registro.
@@ -69,7 +70,7 @@ pub struct Reglas {
 }
 
 impl Comunidad {
-    pub const TODAS: [Comunidad; 7] = [
+    pub const TODAS: [Comunidad; 8] = [
         Comunidad::Madrid,
         Comunidad::Aragon,
         Comunidad::CastillaLaMancha,
@@ -77,6 +78,7 @@ impl Comunidad {
         Comunidad::Cataluna,
         Comunidad::PaisVasco,
         Comunidad::Galicia,
+        Comunidad::Valenciana,
     ];
 
     pub fn nombre(self) -> &'static str {
@@ -93,6 +95,7 @@ impl Comunidad {
             Self::Cataluna => "cataluna",
             Self::PaisVasco => "pais-vasco",
             Self::Galicia => "galicia",
+            Self::Valenciana => "valenciana",
         }
     }
 
@@ -191,6 +194,19 @@ impl Comunidad {
                 norma_pci: "RIPCI (RD 513/2017) y Resolución de 05/12/2018 (DOG n.º 241, 19/12/2018), procedimiento IN620C",
                 norma_rite: "Orden de 24/02/2010 (DOG n.º 53, 18/03/2010): art. 3 memoria o proyecto; art. 6.1 inspección inicial solo con más de 5.000 kW en calor, 1.000 kW en frío o 400 kW solares",
                 pendiente: "Nivel de riesgo de la tasa PCI 32.19.11 en uso no industrial; si se suma la 30.02.00 (primera inscripción, 10,47 €)",
+                sin_tasa: None,
+            },
+            Self::Valenciana => Reglas {
+                nombre: "Comunitat Valenciana",
+                presenta_pci: "Comunicación en la sede de la Generalitat (Servicio Territorial de Industria); procedimiento de PCI no industrial por confirmar",
+                presenta_rite: "Comunicación de la empresa instaladora en la sede de la Generalitat (procedimiento 450 con una sola instaladora; G22742 con varias coordinadas por un técnico; G94685 alta múltiple en viviendas de obra nueva con proyecto)",
+                eici: false,
+                inspeccion_pci: Inspeccion::AConfirmar,
+                inspeccion_rite: Inspeccion::AConfirmar,
+                visado_obligatorio_pci: false,
+                norma_pci: "RIPCI (RD 513/2017); procedimiento autonómico por confirmar",
+                norma_rite: "RITE art. 15 (memoria de 5 a 70 kW, proyecto por encima); procedimientos 450, G22742 y G94685 de sede.gva.es",
+                pendiente: "Tasa: la Ley 20/2017, art. 20.1-4 (pág. 83), solo trae autorizaciones (1.1-1.2) e inscripción en registros especiales (4.6, 38,31 €), sin concepto para comunicaciones de instalaciones; falta confirmar si se paga. Inspección inicial de OCA en RITE y PCI; procedimiento de PCI no industrial",
                 sin_tasa: None,
             },
         }
