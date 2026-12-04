@@ -5,6 +5,9 @@ versionado [semántico](https://semver.org/lang/es/).
 
 ## [Sin publicar]
 
+### Cambiado
+- **Legalización en el País Vasco**: sin tasa de registro (declaración responsable; DL 1/2025, arts. 129 y 132, pág. 44-45) ni inspección inicial de OCA en RITE ni en PCI no industrial; memoria hasta 70 kW y proyecto por encima. El paso «Tasas» lo explica con su norma y ya no queda en «Revisar».
+
 ## [0.1.0-alpha.88] - 2026-12-03
 
 ### Añadido
