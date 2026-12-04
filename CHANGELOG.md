@@ -5,6 +5,9 @@ versionado [semántico](https://semver.org/lang/es/).
 
 ## [Sin publicar]
 
+### Añadido
+- **Comunitat Valenciana** en la legalización: RITE por comunicación de la instaladora (procedimientos 450, G22742 y G94685 de la sede de la Generalitat). Tasa, inspección inicial y procedimiento de PCI no industrial por confirmar (la Ley 20/2017, art. 20.1-4, no trae concepto para comunicaciones): el programa avisa y deja el semáforo en naranja.
+
 ## [0.1.0-alpha.90] - 2026-12-04
 
 ### Añadido
