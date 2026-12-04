@@ -227,6 +227,22 @@ impl VentanaLegalizacion {
         self.e.pci_bie = true;
     }
 
+    /// Sin baremo propio: la tasa pública de Madrid de una memoria RITE.
+    #[cfg(test)]
+    pub(super) fn tasa_rite_sin_baremo(&mut self) -> Option<Decimal> {
+        self.baremos = Baremos::default();
+        self.e.disciplina = Disciplina::Rite;
+        self.e.documento = Documento::Memoria;
+        self.e.potencia_calor_kw = Decimal::from(60);
+        self.e.repercutir = true;
+        self.e.comunidad = ppto_legalizacion::Comunidad::Madrid;
+        TipoEdificio::Oficina.aplicar(&mut self.e);
+        calcular(&self.baremo(), &self.expediente())
+            .lineas()
+            .find(|l| l.resumen.starts_with("Tasa de registro RITE"))
+            .map(|l| l.importe())
+    }
+
     #[cfg(test)]
     pub(super) fn documento(&self) -> Documento {
         self.e.documento
@@ -360,7 +376,12 @@ impl VentanaLegalizacion {
     }
 
     fn baremo(&self) -> Baremo {
-        self.baremos.vigente(self.anio).cloned().unwrap_or_default()
+        // Sin baremo propio: horas a cero, pero con el año para que las
+        // tablas públicas (tasas, EICI, visado) sí se apliquen.
+        self.baremos.vigente(self.anio).cloned().unwrap_or_else(|| Baremo {
+            anio: self.anio,
+            ..Baremo::default()
+        })
     }
 
     fn pem(&self) -> Decimal {
@@ -1430,6 +1451,15 @@ fn modo_sencillo(
         r.motivos.retain(|x| !x.contains("gas refrigerante"));
         r.motivos.push(m);
     }
+    let sin_baremo = v.baremos.vigente(v.anio).is_none();
+    if sin_baremo {
+        r.semaforo = Semaforo::Rojo;
+        r.motivos.insert(
+            0,
+            "No hay baremo de honorarios (legalizacion.json): el precio no incluye horas. Cree la plantilla y ajústela en modo experto."
+                .into(),
+        );
+    }
     ui.add_space(8.0);
     let (marca, color, que) = match r.semaforo {
         Semaforo::Verde => ("●", Color32::from_rgb(80, 175, 110), "Se puede ofertar"),
@@ -1460,6 +1490,9 @@ fn modo_sencillo(
         };
         ui.label(RichText::new(m).color(col));
     }
+    if sin_baremo && v.ruta.is_some() && ui.button("Crear plantilla de baremo (valores de ejemplo)").clicked() {
+        v.crear_plantilla();
+    }
     ui.add_space(6.0);
     let codigo = ppto_legalizacion::codigo_partida(e.disciplina);
     let rotulo = if p.conceptos.contains_key(&codigo) {
@@ -1468,10 +1501,7 @@ fn modo_sencillo(
         format!("Poner la legalización en la oferta ({codigo})")
     };
     if ui
-        .add_enabled(
-            baremo.anio != 0 && r.semaforo != Semaforo::Rojo,
-            egui::Button::new(rotulo),
-        )
+        .add_enabled(!sin_baremo && r.semaforo != Semaforo::Rojo, egui::Button::new(rotulo))
         .on_disabled_hover_text("En rojo: consulte con ingeniería (o pase a modo experto)")
         .clicked()
     {
