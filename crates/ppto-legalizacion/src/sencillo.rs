@@ -290,4 +290,42 @@ mod pruebas {
         TipoEdificio::Oficina.aplicar(&mut e);
         assert_eq!(TipoEdificio::de(&e), Some(TipoEdificio::Oficina));
     }
+
+    #[test]
+    fn pais_vasco_sin_tasa_ni_eici_ni_inspeccion() {
+        let b = Baremo::ejemplo(2026);
+        for (dis, doc) in [
+            (Disciplina::Pci, Documento::Memoria),
+            (Disciplina::Rite, Documento::Memoria),
+            (Disciplina::Rite, Documento::Proyecto),
+        ] {
+            let mut e = Expediente::nuevo(dis, doc, dec!(30000));
+            TipoEdificio::Oficina.aplicar(&mut e);
+            e.superficie = dec!(800);
+            e.potencia_calor_kw = if doc == Documento::Proyecto {
+                dec!(120)
+            } else {
+                dec!(40)
+            };
+            e.repercutir = true;
+            e.comunidad = Comunidad::PaisVasco;
+            let c = calcular(&b, &e);
+            assert!(
+                !c.lineas()
+                    .any(|l| l.resumen.starts_with("Tasa de registro") || l.resumen.starts_with("EICI")),
+                "{dis:?}: {:?}",
+                c.lineas().map(|l| &l.resumen).collect::<Vec<_>>()
+            );
+            assert!(
+                !c.avisos.iter().any(|a| a.contains("Faltan las tasas")),
+                "{:?}",
+                c.avisos
+            );
+            let p = pasos(&b, &e);
+            let t = p.iter().find(|p| p.titulo.ends_with("Tasas, EICI y visado")).unwrap();
+            assert_eq!(t.estado, EstadoPaso::Hecho, "{}", t.detalle);
+            let i = p.iter().find(|p| p.titulo.ends_with("Inspección inicial"));
+            assert!(i.is_none_or(|i| i.estado == EstadoPaso::Hecho));
+        }
+    }
 }

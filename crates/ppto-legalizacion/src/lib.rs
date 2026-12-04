@@ -1945,6 +1945,10 @@ fn aplicar_comunidad(b: &Baremo, e: &Expediente, l: &mut Vec<Linea>, avisos: &mu
             l.retain(|x| !x.resumen.starts_with(prefijo));
             l.insert(0, linea);
         }
+        None if reglas.sin_tasa.is_some() => {
+            // Sin tasa de registro (declaración responsable)
+            l.retain(|x| !x.resumen.starts_with(prefijo));
+        }
         None if e.comunidad != Comunidad::Madrid => {
             l.retain(|x| !x.resumen.starts_with(prefijo));
             avisos.push(format!(
@@ -2552,6 +2556,8 @@ pub fn pasos(b: &Baremo, e: &Expediente) -> Vec<Paso> {
         .collect();
     let mut detalle = if !e.repercutir {
         "No se repercuten: tasa, EICI y visado los paga la propiedad (no van en la partida).".to_owned()
+    } else if externos.is_empty() && reglas.sin_tasa.is_some() {
+        format!("Ninguno: {} no cobra tasa por registrar la instalación.", reglas.nombre)
     } else if externos.is_empty() {
         "Ninguno con el baremo actual: revise las tablas de tasas y EICI.".to_owned()
     } else {
@@ -2565,7 +2571,7 @@ pub fn pasos(b: &Baremo, e: &Expediente) -> Vec<Paso> {
     }
     v.push(paso(
         "Tasas, EICI y visado",
-        if e.repercutir && externos.is_empty() {
+        if e.repercutir && externos.is_empty() && reglas.sin_tasa.is_none() {
             Revisar
         } else {
             Hecho
@@ -2573,6 +2579,8 @@ pub fn pasos(b: &Baremo, e: &Expediente) -> Vec<Paso> {
         detalle,
         Some(if e.comunidad == Comunidad::Madrid && e.disciplina == Disciplina::Pci {
             TASA_PCI
+        } else if let Some(fuente) = reglas.sin_tasa {
+            fuente
         } else {
             "Tasas públicas de la comunidad del año (ficheros del programa, con su fuente)"
         }),

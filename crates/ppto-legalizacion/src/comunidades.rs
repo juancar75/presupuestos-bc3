@@ -59,6 +59,9 @@ pub struct Reglas {
     pub norma_rite: &'static str,
     /// Lo que falta por confirmar en esta comunidad.
     pub pendiente: &'static str,
+    /// La comunidad no cobra tasa por registrar la instalación (con la norma
+    /// que lo dice).
+    pub sin_tasa: Option<&'static str>,
 }
 
 impl Comunidad {
@@ -100,6 +103,7 @@ impl Comunidad {
                 norma_pci: "Orden de 12/03/2014 (BOCM 22/05/2014): art. 4 proyecto o memoria, pág. 29-30; art. 9 inspección, pág. 31",
                 norma_rite: "Orden 9343/2003; RITE art. 15 (memoria de 5 a 70 kW, proyecto por encima)",
                 pendiente: "Tarifa EICI de PCI no industrial de 2026 (no publicada en formato legible)",
+                sin_tasa: None,
             },
             Self::Aragon => Reglas {
                 nombre: "Aragón",
@@ -114,6 +118,7 @@ impl Comunidad {
                 norma_pci: "Orden PEJ/1456/2025 (BOA 05/11/2025): art. 9.1 pág. 12; anexo II, tabla 1, pág. 30-32",
                 norma_rite: "Trámite 39 de DIGITA: memoria C0006 de 5 a 70 kW; proyecto visado y OCA inicial (C0010a) por encima",
                 pendiente: "Importes de la tasa 14 (tarifas 02.1 y 02.2). Solo extintores, mantas, señalización o alumbrado: sin expediente (memoria y certificados al titular). Inspección periódica cada 10 años en docente o administrativo ≥ 2.000 m², comercial, pública concurrencia o aparcamiento ≥ 500 m², hospitalario y residencial público",
+                sin_tasa: None,
             },
             Self::CastillaLaMancha => Reglas {
                 nombre: "Castilla-La Mancha",
@@ -126,6 +131,7 @@ impl Comunidad {
                 norma_pci: "Trámite JCCM 1004277 (RIPCI y CTE); tasa 10.1",
                 norma_rite: "eDICE-Térmicas y trámite JCCM 1002272; RITE art. 15",
                 pendiente: "Tasa RITE; criterios propios de proyecto en PCI",
+                sin_tasa: None,
             },
             Self::Andalucia => Reglas {
                 nombre: "Andalucía",
@@ -138,6 +144,7 @@ impl Comunidad {
                 norma_pci: "Decreto 59/2005; Orden de 5/03/2013 (fichas PCI: Res. 23/05/2024, BOJA n.º 102); tasa 7.2.10",
                 norma_rite: "Decreto 59/2005; tasa 7.2.3",
                 pendiente: "Si la tarifa 7.2 ya es exigible; criterios de proyecto. PCI no industrial: línea 7.2.10.1 «establecimientos regulados por el CTE» (Ley 10/2021, art. 44); las de sin/con proyecto, para industriales",
+                sin_tasa: None,
             },
             Self::Cataluna => Reglas {
                 nombre: "Cataluña",
@@ -150,18 +157,22 @@ impl Comunidad {
                 norma_pci: "Decreto 192/2023 (DOGC n.º 9037): art. 7-8 declaración responsable, pág. 12-13; ITA n.º 6 PCI (proyecto o documentación y certificado de instalación; sin inspección inicial), pág. 66-68",
                 norma_rite: "Decreto 192/2023, ITA n.º 9 (clase M memoria, clase P proyecto; sin inspección inicial), pág. 79-82",
                 pendiente: "Importe de la tasa de verificación de la declaración responsable; cuándo exige proyecto la PCI (la ITA dice «proyecto o documentación»)",
+                sin_tasa: None,
             },
             Self::PaisVasco => Reglas {
                 nombre: "País Vasco",
-                presenta_pci: "Declaración responsable electrónica; no industrial: certificado de instalación con memoria y planos",
-                presenta_rite: "Declaración responsable electrónica",
+                presenta_pci: "Declaración responsable electrónica de puesta en servicio (procedimiento PI-A); no industrial: el titular guarda el certificado de instalación con memoria y planos (modelo adjunto 4)",
+                presenta_rite: "Declaración responsable electrónica (procedimiento IT) en euskadi.eus o en la Delegación Territorial; hasta 70 kW memoria técnica, más de 70 kW proyecto y certificado de dirección de obra",
                 eici: false,
                 inspeccion_pci: Inspeccion::No,
-                inspeccion_rite: Inspeccion::AConfirmar,
+                inspeccion_rite: Inspeccion::No,
                 visado_obligatorio_pci: false,
-                norma_pci: "Decreto 81/2020 y Orden de 14/03/2023 (desarrollo del RIPCI en Euskadi)",
-                norma_rite: "Decreto 81/2020",
-                pendiente: "Tasas e inspección RITE",
+                norma_pci: "Decreto 81/2020 y Orden de 14/03/2023 (desarrollo del RIPCI en Euskadi); procedimiento PI-A de euskadi.eus",
+                norma_rite: "Decreto 81/2020; RITE art. 15 (memoria hasta 70 kW, proyecto por encima); procedimiento IT de euskadi.eus (sin inspección inicial; la OCA solo en las periódicas)",
+                pendiente: "Nada para el alta; las inspecciones periódicas las comunica la OCA",
+                sin_tasa: Some(
+                    "Decreto Legislativo 1/2025 (texto refundido de tasas de Euskadi), arts. 129 y 132, pág. 44-45: la tasa de industria solo grava las actividades que requieren autorización administrativa, no las declaraciones responsables",
+                ),
             },
         }
     }
