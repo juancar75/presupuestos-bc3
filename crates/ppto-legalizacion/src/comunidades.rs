@@ -422,6 +422,29 @@ pub fn visado(anio: i32, carpeta: Option<&Path>) -> Option<VisadoColegio> {
     todos.into_iter().filter(|v| v.anio <= anio).max_by_key(|v| v.anio)
 }
 
+/// El baremo con las tablas públicas de la comunidad y año que manden (EICI
+/// RITE y tasa frigorífica), para no depender de los valores del baremo.
+pub(crate) fn con_publicas(b: &crate::Baremo, c: Comunidad, carpeta: Option<&std::path::Path>) -> crate::Baremo {
+    let mut b = b.clone();
+    if let Some(t) = tasas(c, b.anio, carpeta) {
+        if let Some(r) = t.eici_rite {
+            b.eici_rite_memoria = r.memoria;
+            b.eici_rite_memoria_primario = r.memoria_primario;
+            b.eici_rite_kw = r.proyecto_kw;
+            b.eici_rite_por_100kw = r.por_100kw;
+            b.eici_rite_viviendas = r.viviendas;
+            b.eici_rite_viviendas_base = r.viviendas_base;
+            b.eici_rite_por_vivienda = r.por_vivienda;
+            b.eici_rite_primario = r.primario;
+            b.eici_segunda_visita = r.segunda_visita;
+        }
+        if let Some(f) = t.tasa_frigorifica {
+            b.tasa_if = f;
+        }
+    }
+    b
+}
+
 #[cfg(test)]
 mod pruebas {
     use super::*;
@@ -486,27 +509,4 @@ mod pruebas {
         assert_eq!(t.pci.unwrap().memoria, Some(dec!(99)));
         let _ = std::fs::remove_dir_all(&dir);
     }
-}
-
-/// El baremo con las tablas públicas de la comunidad y año que manden (EICI
-/// RITE y tasa frigorífica), para no depender de los valores del baremo.
-pub(crate) fn con_publicas(b: &crate::Baremo, c: Comunidad, carpeta: Option<&std::path::Path>) -> crate::Baremo {
-    let mut b = b.clone();
-    if let Some(t) = tasas(c, b.anio, carpeta) {
-        if let Some(r) = t.eici_rite {
-            b.eici_rite_memoria = r.memoria;
-            b.eici_rite_memoria_primario = r.memoria_primario;
-            b.eici_rite_kw = r.proyecto_kw;
-            b.eici_rite_por_100kw = r.por_100kw;
-            b.eici_rite_viviendas = r.viviendas;
-            b.eici_rite_viviendas_base = r.viviendas_base;
-            b.eici_rite_por_vivienda = r.por_vivienda;
-            b.eici_rite_primario = r.primario;
-            b.eici_segunda_visita = r.segunda_visita;
-        }
-        if let Some(f) = t.tasa_frigorifica {
-            b.tasa_if = f;
-        }
-    }
-    b
 }
