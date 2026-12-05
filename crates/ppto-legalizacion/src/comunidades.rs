@@ -255,6 +255,19 @@ impl Escala {
     }
 }
 
+/// Tarifa publicada de la EICI para PCI no industrial (sin IVA): por nº de
+/// instalaciones (1 a 8 o más) y, en proyectos, por tramos de superficie.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct EiciPci {
+    pub eici: String,
+    pub memoria: Vec<Decimal>,
+    pub superficies: Vec<Decimal>,
+    pub proyecto: Vec<Vec<Decimal>>,
+    pub presion: Decimal,
+    pub segunda_visita: Decimal,
+}
+
 /// Tarifa publicada de la EICI para instalaciones térmicas (sin IVA).
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(default)]
@@ -323,6 +336,9 @@ pub struct TasasPublicas {
     /// Tarifa publicada de la EICI para RITE (Madrid: la de OCA Global).
     #[serde(default)]
     pub eici_rite: Option<EiciRite>,
+    /// Tarifa publicada de la EICI para PCI no industrial.
+    #[serde(default)]
+    pub eici_pci: Option<EiciPci>,
     /// Tasa del registro de instalaciones frigoríficas.
     #[serde(default)]
     pub tasa_frigorifica: Option<Decimal>,
@@ -424,7 +440,12 @@ pub fn visado(anio: i32, carpeta: Option<&Path>) -> Option<VisadoColegio> {
 
 /// El baremo con las tablas públicas de la comunidad y año que manden (EICI
 /// RITE y tasa frigorífica), para no depender de los valores del baremo.
-pub(crate) fn con_publicas(b: &crate::Baremo, c: Comunidad, carpeta: Option<&std::path::Path>) -> crate::Baremo {
+pub(crate) fn con_publicas(
+    b: &crate::Baremo,
+    c: Comunidad,
+    disciplina: crate::Disciplina,
+    carpeta: Option<&std::path::Path>,
+) -> crate::Baremo {
     let mut b = b.clone();
     if let Some(t) = tasas(c, b.anio, carpeta) {
         if let Some(r) = t.eici_rite {
@@ -437,6 +458,15 @@ pub(crate) fn con_publicas(b: &crate::Baremo, c: Comunidad, carpeta: Option<&std
             b.eici_rite_por_vivienda = r.por_vivienda;
             b.eici_rite_primario = r.primario;
             b.eici_segunda_visita = r.segunda_visita;
+        }
+        if let Some(p) = t.eici_pci {
+            b.eici_pci_memoria = p.memoria;
+            b.eici_pci_superficies = p.superficies;
+            b.eici_pci_proyecto = p.proyecto;
+            b.eici_pci_presion = p.presion;
+            if disciplina == crate::Disciplina::Pci {
+                b.eici_segunda_visita = p.segunda_visita;
+            }
         }
         if let Some(f) = t.tasa_frigorifica {
             b.tasa_if = f;

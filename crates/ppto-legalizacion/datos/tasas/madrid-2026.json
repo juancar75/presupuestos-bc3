@@ -1,7 +1,7 @@
 {
   "comunidad": "Madrid",
   "anio": 2026,
-  "fuente": "https://www.comunidad.madrid/industria/tasas-actividades-industriales-mineras ; https://sede.comunidad.madrid/inscripciones-registro/instalaciones-termicas-no-industriales (consultadas el 03/12/2026) ; EICI RITE: https://www.comunidad.madrid/docs/assets/2026/04/08/tarifas_2026_rite.pdf (tarifas 2026 de OCA Global, sin IVA) ; tasa frigorífica 9.17 epígrafe 31100: https://sede.comunidad.madrid/inscripciones-registro/registro-instalaciones-frigorificas (consultadas el 05/12/2026)",
+  "fuente": "https://www.comunidad.madrid/industria/tasas-actividades-industriales-mineras ; https://sede.comunidad.madrid/inscripciones-registro/instalaciones-termicas-no-industriales (consultadas el 03/12/2026) ; EICI RITE: https://www.comunidad.madrid/docs/assets/2026/04/08/tarifas_2026_rite.pdf (tarifas 2026 de OCA Global, sin IVA) ; tasa frigorífica 9.17 epígrafe 31100: https://sede.comunidad.madrid/inscripciones-registro/registro-instalaciones-frigorificas (consultadas el 05/12/2026) ; EICI PCI no industrial: https://aseicam.com/wp-content/uploads/2026/02/TARIFAS_2026_PI.NO_.I_publicar-Feb2026.pdf (OCA Global, 9.ª columna, sin IVA; consultada el 05/12/2026)",
   "modelo": "030",
   "pci": {
     "proyecto": {
@@ -130,5 +130,75 @@
     "primario": "146.74",
     "segunda_visita": "293.69"
   },
-  "tasa_frigorifica": "36.64"
+  "tasa_frigorifica": "36.64",
+  "eici_pci": {
+    "eici": "OCA Global",
+    "memoria": [
+      "218.41",
+      "256.98",
+      "295.52",
+      "334.07",
+      "411.68",
+      "488.25",
+      "565.36",
+      "642.45"
+    ],
+    "superficies": [
+      "1000",
+      "5000",
+      "10000"
+    ],
+    "proyecto": [
+      [
+        "449.71",
+        "488.25",
+        "526.80",
+        "603.90"
+      ],
+      [
+        "488.25",
+        "526.80",
+        "565.36",
+        "642.45"
+      ],
+      [
+        "526.80",
+        "565.36",
+        "603.90",
+        "680.98"
+      ],
+      [
+        "565.36",
+        "603.90",
+        "642.45",
+        "719.54"
+      ],
+      [
+        "642.45",
+        "680.98",
+        "719.54",
+        "796.62"
+      ],
+      [
+        "699.95",
+        "758.08",
+        "796.62",
+        "873.72"
+      ],
+      [
+        "796.62",
+        "835.17",
+        "873.72",
+        "950.82"
+      ],
+      [
+        "873.72",
+        "912.27",
+        "950.82",
+        "1027.92"
+      ]
+    ],
+    "presion": "163.40",
+    "segunda_visita": "303.70"
+  }
 }
