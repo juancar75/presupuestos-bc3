@@ -2734,16 +2734,16 @@ pub fn pasos(b: &Baremo, e: &Expediente) -> Vec<Paso> {
             Some(norma),
         ));
     } else {
-    v.push(paso(
-        "Horas de oficina técnica y visitas",
-        if c.horas.is_zero() { Falta } else { Hecho },
-        format!(
-            "{} h en total (redacción, cálculos, planos, anexos, tramitación, visitas y viajes) · coste {} €.",
-            corto(c.horas),
-            eur(c.coste)
-        ),
-        Some("Baremo propio: horas por tarea × coste de cada perfil"),
-    ));
+        v.push(paso(
+            "Horas de oficina técnica y visitas",
+            if c.horas.is_zero() { Falta } else { Hecho },
+            format!(
+                "{} h en total (redacción, cálculos, planos, anexos, tramitación, visitas y viajes) · coste {} €.",
+                corto(c.horas),
+                eur(c.coste)
+            ),
+            Some("Baremo propio: horas por tarea × coste de cada perfil"),
+        ));
     }
 
     // 6. Desplazamientos
