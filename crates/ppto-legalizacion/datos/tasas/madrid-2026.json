@@ -1,30 +1,134 @@
 {
   "comunidad": "Madrid",
   "anio": 2026,
-  "fuente": "https://www.comunidad.madrid/industria/tasas-actividades-industriales-mineras ; https://sede.comunidad.madrid/inscripciones-registro/instalaciones-termicas-no-industriales (consultadas el 03/12/2026)",
+  "fuente": "https://www.comunidad.madrid/industria/tasas-actividades-industriales-mineras ; https://sede.comunidad.madrid/inscripciones-registro/instalaciones-termicas-no-industriales (consultadas el 03/12/2026) ; EICI RITE: https://www.comunidad.madrid/docs/assets/2026/04/08/tarifas_2026_rite.pdf (tarifas 2026 de OCA Global, sin IVA) ; tasa frigorífica 9.17 epígrafe 31100: https://sede.comunidad.madrid/inscripciones-registro/registro-instalaciones-frigorificas (consultadas el 05/12/2026)",
   "modelo": "030",
   "pci": {
     "proyecto": {
       "tramos": [
-        { "hasta": "3005.06", "valor": "51.32" },
-        { "hasta": "6010.12", "valor": "91.67" },
-        { "hasta": "30050.61", "valor": "164.95" },
-        { "hasta": "60101.21", "valor": "238.23" },
-        { "hasta": "120202.42", "valor": "256.11" }
+        {
+          "hasta": "3005.06",
+          "valor": "51.32"
+        },
+        {
+          "hasta": "6010.12",
+          "valor": "91.67"
+        },
+        {
+          "hasta": "30050.61",
+          "valor": "164.95"
+        },
+        {
+          "hasta": "60101.21",
+          "valor": "238.23"
+        },
+        {
+          "hasta": "120202.42",
+          "valor": "256.11"
+        }
       ],
-      "adicional": { "desde": "0", "importe": "12.85", "cada": "6010.12", "sumar_ultimo_tramo": false }
+      "adicional": {
+        "desde": "0",
+        "importe": "12.85",
+        "cada": "6010.12",
+        "sumar_ultimo_tramo": false
+      }
     },
     "memoria": "13.70"
   },
   "rite": {
     "proyecto": {
       "tramos": [
-        { "hasta": "6000", "valor": "15.60" },
-        { "hasta": "60000", "valor": "31.22" },
-        { "hasta": null, "valor": "52.04" }
+        {
+          "hasta": "6000",
+          "valor": "15.60"
+        },
+        {
+          "hasta": "60000",
+          "valor": "31.22"
+        },
+        {
+          "hasta": null,
+          "valor": "52.04"
+        }
       ]
     },
     "memoria_vivienda": "3.12",
     "memoria_otro": "6.24"
-  }
+  },
+  "eici_rite": {
+    "eici": "OCA Global",
+    "memoria": "66.43",
+    "memoria_primario": "128.29",
+    "proyecto_kw": [
+      {
+        "hasta": "100",
+        "valor": "162.26"
+      },
+      {
+        "hasta": "250",
+        "valor": "770.82"
+      },
+      {
+        "hasta": "500",
+        "valor": "843.37"
+      },
+      {
+        "hasta": "1000",
+        "valor": "997.57"
+      },
+      {
+        "hasta": "2500",
+        "valor": "1400.31"
+      },
+      {
+        "hasta": "5000",
+        "valor": "2072.32"
+      }
+    ],
+    "por_100kw": "15",
+    "viviendas": [
+      {
+        "hasta": "10",
+        "valor": "146.74"
+      },
+      {
+        "hasta": "28",
+        "valor": "341.15"
+      },
+      {
+        "hasta": "56",
+        "valor": "481.89"
+      },
+      {
+        "hasta": "84",
+        "valor": "575.70"
+      },
+      {
+        "hasta": "112",
+        "valor": "716.45"
+      },
+      {
+        "hasta": "140",
+        "valor": "810.26"
+      },
+      {
+        "hasta": "168",
+        "valor": "950.99"
+      },
+      {
+        "hasta": "196",
+        "valor": "1091.73"
+      },
+      {
+        "hasta": null,
+        "valor": "1232.46"
+      }
+    ],
+    "viviendas_base": "341.15",
+    "por_vivienda": "4.20",
+    "primario": "146.74",
+    "segunda_visita": "293.69"
+  },
+  "tasa_frigorifica": "36.64"
 }

@@ -255,6 +255,24 @@ impl Escala {
     }
 }
 
+/// Tarifa publicada de la EICI para instalaciones térmicas (sin IVA).
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct EiciRite {
+    pub eici: String,
+    pub memoria: Decimal,
+    pub memoria_primario: Decimal,
+    /// Proyectos por kW (escalón); por encima del último, `+ por_100kw`.
+    pub proyecto_kw: Vec<crate::Tramo>,
+    pub por_100kw: Decimal,
+    /// Proyectos de bloques de N viviendas sin sala de máquinas.
+    pub viviendas: Vec<crate::Tramo>,
+    pub viviendas_base: Decimal,
+    pub por_vivienda: Decimal,
+    pub primario: Decimal,
+    pub segunda_visita: Decimal,
+}
+
 /// Tasa por fórmula, igual con memoria o proyecto: `fijo + por_kw × potencia
 /// + por_m2 × superficie` (Galicia).
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
@@ -302,6 +320,12 @@ pub struct TasasPublicas {
     pub pci: Option<TasaPci>,
     #[serde(default)]
     pub rite: Option<TasaRite>,
+    /// Tarifa publicada de la EICI para RITE (Madrid: la de OCA Global).
+    #[serde(default)]
+    pub eici_rite: Option<EiciRite>,
+    /// Tasa del registro de instalaciones frigoríficas.
+    #[serde(default)]
+    pub tasa_frigorifica: Option<Decimal>,
     /// Recargo en % de la tasa al regularizar una instalación existente.
     #[serde(default)]
     pub recargo_regularizacion: Option<Decimal>,
@@ -396,6 +420,29 @@ pub fn visado(anio: i32, carpeta: Option<&Path>) -> Option<VisadoColegio> {
         }
     }
     todos.into_iter().filter(|v| v.anio <= anio).max_by_key(|v| v.anio)
+}
+
+/// El baremo con las tablas públicas de la comunidad y año que manden (EICI
+/// RITE y tasa frigorífica), para no depender de los valores del baremo.
+pub(crate) fn con_publicas(b: &crate::Baremo, c: Comunidad, carpeta: Option<&std::path::Path>) -> crate::Baremo {
+    let mut b = b.clone();
+    if let Some(t) = tasas(c, b.anio, carpeta) {
+        if let Some(r) = t.eici_rite {
+            b.eici_rite_memoria = r.memoria;
+            b.eici_rite_memoria_primario = r.memoria_primario;
+            b.eici_rite_kw = r.proyecto_kw;
+            b.eici_rite_por_100kw = r.por_100kw;
+            b.eici_rite_viviendas = r.viviendas;
+            b.eici_rite_viviendas_base = r.viviendas_base;
+            b.eici_rite_por_vivienda = r.por_vivienda;
+            b.eici_rite_primario = r.primario;
+            b.eici_segunda_visita = r.segunda_visita;
+        }
+        if let Some(f) = t.tasa_frigorifica {
+            b.tasa_if = f;
+        }
+    }
+    b
 }
 
 #[cfg(test)]
