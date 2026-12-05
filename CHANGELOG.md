@@ -5,6 +5,9 @@ versionado [semántico](https://semver.org/lang/es/).
 
 ## [Sin publicar]
 
+### Añadido
+- **Baremo sencillo de legalización**, editable por el usuario: coste de la jornada del ingeniero y jornadas por documento (memoria/proyecto, RITE/PCI; fijas + por cada 100.000 € de PEM, al alza), o % del PEM con mínimo. En cada expediente se elige cobrar por jornadas o por % del PEM. El baremo detallado por tareas queda como «avanzado». La plantilla nueva sale con el sencillo.
+
 ## [0.1.0-alpha.91] - 2026-12-04
 
 ### Corregido
