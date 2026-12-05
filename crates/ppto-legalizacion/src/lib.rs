@@ -1469,7 +1469,7 @@ pub fn calcular(b: &Baremo, e: &Expediente) -> Calculo {
 fn calcular_sin_revisiones(b: &Baremo, e: &Expediente) -> Calculo {
     // Tablas públicas del año (EICI RITE, tasa frigorífica) sobre el baremo
     let carpeta = ruta().and_then(|r| r.parent().map(Path::to_path_buf));
-    let b = &comunidades::con_publicas(b, e.comunidad, carpeta.as_deref());
+    let b = &comunidades::con_publicas(b, e.comunidad, e.disciplina, carpeta.as_deref());
     let mut c = Calculo::default();
     let proyecto = e.proyecto();
     let doc = if proyecto { "proyecto" } else { "memoria técnica" };
@@ -3559,8 +3559,28 @@ mod tests {
             .unwrap();
         assert_eq!(eici.importe(), dec!(66.43));
         assert_eq!(
-            comunidades::con_publicas(&b, Comunidad::Madrid, None).tasa_if,
+            comunidades::con_publicas(&b, Comunidad::Madrid, Disciplina::Rite, None).tasa_if,
             dec!(36.64)
         );
+    }
+
+    #[test]
+    fn eici_pci_oca_global_madrid_2026() {
+        let b = comunidades::con_publicas(
+            &Baremo {
+                anio: 2026,
+                ..Baremo::default()
+            },
+            Comunidad::Madrid,
+            Disciplina::Pci,
+            None,
+        );
+        assert_eq!(b.eici_pci_memoria[0], dec!(218.41));
+        let mut e = Expediente::nuevo(Disciplina::Pci, Documento::Proyecto, dec!(60000));
+        e.superficie = dec!(5000);
+        e.instalaciones_pci = 2;
+        // 5.000 ≤ S < 10.000 m², dos instalaciones
+        assert_eq!(eici_pci_proyecto(&b, &e), Some(dec!(565.36)));
+        assert_eq!(b.eici_segunda_visita, dec!(303.70));
     }
 }
