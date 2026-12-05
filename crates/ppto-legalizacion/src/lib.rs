@@ -1467,6 +1467,9 @@ pub fn calcular(b: &Baremo, e: &Expediente) -> Calculo {
 }
 
 fn calcular_sin_revisiones(b: &Baremo, e: &Expediente) -> Calculo {
+    // Tablas públicas del año (EICI RITE, tasa frigorífica) sobre el baremo
+    let carpeta = ruta().and_then(|r| r.parent().map(Path::to_path_buf));
+    let b = &comunidades::con_publicas(b, e.comunidad, carpeta.as_deref());
     let mut c = Calculo::default();
     let proyecto = e.proyecto();
     let doc = if proyecto { "proyecto" } else { "memoria técnica" };
@@ -3529,5 +3532,35 @@ mod tests {
         // Desactivado: manda el detallado
         b.simple.activo = false;
         assert!(calcular(&b, &e).lineas().any(|l| l.unidad == "h"));
+    }
+
+    #[test]
+    fn eici_oca_global_y_tasa_frigorifica_de_madrid_2026() {
+        let b = Baremo {
+            anio: 2026,
+            ..Baremo::default()
+        };
+        let mut e = Expediente::nuevo(Disciplina::Rite, Documento::Memoria, dec!(30000));
+        e.uso = Uso::Terciario;
+        e.potencia_frio_kw = dec!(25);
+        e.primario_frio = true;
+        e.repercutir = true;
+        let c = calcular(&b, &e);
+        let eici = c
+            .lineas()
+            .find(|l| l.resumen.starts_with("EICI memoria técnica"))
+            .unwrap();
+        assert_eq!(eici.importe(), dec!(128.29), "{}", eici.resumen);
+        e.primario_frio = false;
+        let c = calcular(&b, &e);
+        let eici = c
+            .lineas()
+            .find(|l| l.resumen.starts_with("EICI memoria técnica"))
+            .unwrap();
+        assert_eq!(eici.importe(), dec!(66.43));
+        assert_eq!(
+            comunidades::con_publicas(&b, Comunidad::Madrid, None).tasa_if,
+            dec!(36.64)
+        );
     }
 }
