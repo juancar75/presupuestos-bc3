@@ -5,6 +5,8 @@ versionado [semántico](https://semver.org/lang/es/).
 
 ## [Sin publicar]
 
+## [0.1.0-alpha.92] - 2026-12-05
+
 ### Añadido
 - **EICI RITE y tasa frigorífica públicas de Madrid 2026**: tarifas publicadas de OCA Global (memoria 66,43 €; memoria con primario frigorífico 128,29 €; proyectos por kW y por viviendas; primario 146,74 €; segunda visita 293,69 €, sin IVA) y tasa del registro de instalaciones frigoríficas 36,64 € (tarifa 9.17). Mandan sobre los valores del baremo.
 
