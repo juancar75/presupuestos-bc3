@@ -207,6 +207,83 @@ impl Tamano {
     }
 }
 
+/// Jornadas del ingeniero de un tipo de documento: fijas más las que añade
+/// cada 100.000 € de PEM.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Jornadas {
+    pub fijas: Decimal,
+    pub por_100k: Decimal,
+}
+
+impl Jornadas {
+    /// Jornadas enteras (al alza) para un PEM.
+    pub fn de(&self, pem: Decimal) -> Decimal {
+        (self.fijas + self.por_100k * pem / d(100_000)).ceil()
+    }
+}
+
+/// **Baremo sencillo**: el que edita el usuario. Los honorarios salen de las
+/// jornadas del ingeniero por tipo de documento o de un % del PEM (se elige en
+/// cada expediente). Desactivado, manda el baremo detallado (avanzado).
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct BaremoSimple {
+    pub activo: bool,
+    /// Coste de una jornada del ingeniero (€).
+    pub coste_jornada: Decimal,
+    /// Horas de la jornada (para el tamaño del encargo).
+    pub horas_jornada: Decimal,
+    pub memoria_rite: Jornadas,
+    pub memoria_pci: Jornadas,
+    pub proyecto_rite: Jornadas,
+    pub proyecto_pci: Jornadas,
+    /// Honorarios en % del PEM y su mínimo, en memorias y en proyectos.
+    pub pct_memoria: Decimal,
+    pub minimo_memoria: Decimal,
+    pub pct_proyecto: Decimal,
+    pub minimo_proyecto: Decimal,
+}
+
+impl BaremoSimple {
+    pub fn ejemplo() -> Self {
+        let j = |fijas: u32, por_100k: u32| Jornadas {
+            fijas: d(fijas),
+            por_100k: d(por_100k),
+        };
+        Self {
+            activo: false,
+            coste_jornada: d(400),
+            horas_jornada: d(8),
+            memoria_rite: j(1, 1),
+            memoria_pci: j(1, 1),
+            proyecto_rite: j(6, 2),
+            proyecto_pci: j(5, 2),
+            pct_memoria: d(4),
+            minimo_memoria: d(500),
+            pct_proyecto: d(6),
+            minimo_proyecto: d(2500),
+        }
+    }
+
+    fn jornadas(&self, e: &Expediente) -> &Jornadas {
+        match (e.proyecto(), e.disciplina) {
+            (false, Disciplina::Rite) => &self.memoria_rite,
+            (false, Disciplina::Pci) => &self.memoria_pci,
+            (true, Disciplina::Rite) => &self.proyecto_rite,
+            (true, Disciplina::Pci) => &self.proyecto_pci,
+        }
+    }
+}
+
+/// Cómo se cobran los honorarios con el baremo sencillo.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum Cobro {
+    #[default]
+    Jornadas,
+    PorcentajePem,
+}
+
 /// Costes, horas, margen y tablas de un año. Todos los importes sin IVA.
 ///
 /// La tarifa se forma con **nuestros costes**: horas de cada tarea por su
@@ -371,6 +448,8 @@ pub struct Baremo {
     /// Coste adicional de la EICI de frigoríficas por circuito primario.
     pub eici_if_primario: Decimal,
     pub tasa_if: Decimal,
+    /// Baremo sencillo (jornadas y % del PEM).
+    pub simple: BaremoSimple,
 }
 
 impl Default for Baremo {
@@ -483,6 +562,7 @@ impl Default for Baremo {
             eici_if_proyecto_sala: z,
             eici_if_primario: z,
             tasa_if: z,
+            simple: BaremoSimple::default(),
         }
     }
 }
@@ -598,6 +678,7 @@ impl Baremo {
             eici_if_proyecto_sala: d(350),
             eici_if_primario: d(150),
             tasa_if: d(35),
+            simple: BaremoSimple::ejemplo(),
             ..Self::default()
         }
     }
@@ -899,6 +980,9 @@ pub struct Expediente {
     /// Comunidad autónoma: decide quién tramita, la inspección y las tasas.
     #[serde(default)]
     pub comunidad: Comunidad,
+    /// Con el baremo sencillo: honorarios por jornadas o por % del PEM.
+    #[serde(default)]
+    pub cobro: Cobro,
     /// Rol que factura (instalador por defecto).
     pub rol: Rol,
     /// Rol ingeniería: tamaño del encargo para el margen (`None` = según las horas).
@@ -958,6 +1042,7 @@ impl Expediente {
             repercutir: true,
             visar: true,
             comunidad: Comunidad::Madrid,
+            cobro: Cobro::Jornadas,
             rol: Rol::Instalador,
             tamano: None,
         }
@@ -1719,12 +1804,75 @@ fn calcular_sin_revisiones(b: &Baremo, e: &Expediente) -> Calculo {
         }
     }
 
+    // 5c. Baremo sencillo: los honorarios salen de las jornadas del ingeniero
+    // o del % del PEM; del cálculo detallado solo quedan los gastos de viaje.
+    let simple = &b.simple;
+    if simple.activo {
+        let gastos: Vec<Linea> = c
+            .bloques
+            .iter()
+            .filter(|bl| bl.titulo.starts_with("Desplazamientos"))
+            .flat_map(|bl| bl.lineas.iter().filter(|l| l.tipo == Tipo::Indirecto).cloned())
+            .collect();
+        c.bloques.clear();
+        let bloque = match e.cobro {
+            Cobro::Jornadas => {
+                let j = simple.jornadas(e);
+                let n = j.de(e.pem);
+                horas_mo = n * simple.horas_jornada;
+                Bloque {
+                    titulo: format!("Honorarios del ingeniero ({doc})"),
+                    regla: format!(
+                        "{} jornadas fijas + {} por cada 100.000 € de PEM, al alza: {} jornadas",
+                        corto(j.fijas),
+                        corto(j.por_100k),
+                        corto(n)
+                    ),
+                    lineas: vec![por_unidad(
+                        format!("Jornada de ingeniero: {doc}, as-built y tramitación"),
+                        "jornada",
+                        n,
+                        simple.coste_jornada,
+                        Tipo::ManoObra,
+                    )],
+                }
+            }
+            Cobro::PorcentajePem => {
+                let (pct, minimo) = if proyecto {
+                    (simple.pct_proyecto, simple.minimo_proyecto)
+                } else {
+                    (simple.pct_memoria, simple.minimo_memoria)
+                };
+                let importe = (e.pem * pct / CIEN).max(minimo);
+                horas_mo = Decimal::ZERO;
+                Bloque {
+                    titulo: format!("Honorarios del ingeniero ({doc})"),
+                    regla: format!("{} % de {} de PEM, mínimo {}", corto(pct), eur(e.pem), eur(minimo)),
+                    lineas: vec![importe_fijo(
+                        format!("Honorarios de {doc}, as-built y tramitación ({} % del PEM)", corto(pct)),
+                        importe,
+                        Tipo::ManoObra,
+                    )],
+                }
+            }
+        };
+        c.bloques.push(bloque);
+        if !gastos.is_empty() {
+            c.bloques.push(Bloque {
+                titulo: "Gastos de desplazamiento".into(),
+                regla: "Kilometraje, aparcamiento y dietas de las visitas".into(),
+                lineas: gastos,
+            });
+        }
+    }
+
     // 6. Margen: instalador, sobre venta; ingeniería, según tamaño del encargo
     let base: Decimal = c.lineas().map(Linea::importe).sum();
     // Rol instalador: sin margen en la partida; lo pone la obra (sus costes
     // indirectos y su margen sobre venta), como al resto de partidas.
     let tamano = e.tamano.unwrap_or_else(|| b.tamano_por_horas(horas_mo));
-    let pct = if e.rol == Rol::Ingenieria {
+    // El % del PEM ya es un honorario de venta: sin margen encima.
+    let pct = if e.rol == Rol::Ingenieria && !(simple.activo && e.cobro == Cobro::PorcentajePem) {
         b.margen_de(tamano)
     } else {
         Decimal::ZERO
@@ -1784,6 +1932,9 @@ fn calcular_sin_revisiones(b: &Baremo, e: &Expediente) -> Calculo {
             Tipo::Margen => c.margen += l.importe(),
             Tipo::Repercutido => c.repercutidos += l.importe(),
         }
+    }
+    if simple.activo {
+        c.horas = horas_mo;
     }
     c.avisos.extend(e.avisos_documentacion());
     match e.documento_exigido() {
@@ -2559,16 +2710,41 @@ pub fn pasos(b: &Baremo, e: &Expediente) -> Vec<Paso> {
         .filter(|bl| bl.titulo.to_lowercase().contains("desplaz"))
         .map(Bloque::importe)
         .sum::<Decimal>();
-    v.push(paso(
-        "Horas de oficina técnica y visitas",
-        if c.horas.is_zero() { Falta } else { Hecho },
-        format!(
-            "{} h en total (redacción, cálculos, planos, anexos, tramitación, visitas y viajes) · coste {} €.",
-            corto(c.horas),
-            eur(c.coste)
-        ),
-        Some("Baremo propio: horas por tarea × coste de cada perfil"),
-    ));
+    if b.simple.activo {
+        let s = &b.simple;
+        let (detalle, norma) = match e.cobro {
+            Cobro::Jornadas => (
+                format!(
+                    "{} jornadas de ingeniero × {} € = {} € (baremo sencillo).",
+                    corto(c.horas / s.horas_jornada.max(Decimal::ONE)),
+                    eur(s.coste_jornada),
+                    eur(c.coste)
+                ),
+                "Baremo propio sencillo: jornadas fijas + por cada 100.000 € de PEM, al alza",
+            ),
+            Cobro::PorcentajePem => (
+                format!("{} € de honorarios por % del PEM (baremo sencillo).", eur(c.coste)),
+                "Baremo propio sencillo: % del PEM con mínimo",
+            ),
+        };
+        v.push(paso(
+            "Honorarios del ingeniero",
+            if c.coste.is_zero() { Falta } else { Hecho },
+            detalle,
+            Some(norma),
+        ));
+    } else {
+        v.push(paso(
+            "Horas de oficina técnica y visitas",
+            if c.horas.is_zero() { Falta } else { Hecho },
+            format!(
+                "{} h en total (redacción, cálculos, planos, anexos, tramitación, visitas y viajes) · coste {} €.",
+                corto(c.horas),
+                eur(c.coste)
+            ),
+            Some("Baremo propio: horas por tarea × coste de cada perfil"),
+        ));
+    }
 
     // 6. Desplazamientos
     let viajes = e.visitas_obra + e.segundas_visitas + u32::from(proyecto || e.pci_inspeccionable);
@@ -3325,5 +3501,33 @@ mod tests {
         r.potencia_calor_kw = dec!(150);
         r.repercutir = true;
         assert!(calcular(&b26, &r).avisos.iter().any(|a| a.contains("OCA")));
+    }
+
+    #[test]
+    fn baremo_sencillo_por_jornadas_o_por_pem() {
+        let mut b = Baremo::ejemplo(2020);
+        b.simple.activo = true;
+        let mut e = Expediente::nuevo(Disciplina::Rite, Documento::Memoria, dec!(150000));
+        e.repercutir = false;
+        // Memoria RITE: 1 + 1 × 1,5 = 2,5 → 3 jornadas × 400 €
+        let c = calcular(&b, &e);
+        let h = &c.bloques[0];
+        assert!(h.titulo.starts_with("Honorarios del ingeniero"), "{:?}", c.bloques);
+        assert_eq!(h.importe(), dec!(1200));
+        assert_eq!(c.horas, dec!(24));
+        assert!(!c.lineas().any(|l| l.unidad == "h"), "sin horas del baremo detallado");
+        // % del PEM: 4 % de 150.000 = 6.000; con mínimo de 500 si el PEM es pequeño
+        e.cobro = Cobro::PorcentajePem;
+        assert_eq!(calcular(&b, &e).bloques[0].importe(), dec!(6000));
+        e.pem = dec!(5000);
+        assert_eq!(calcular(&b, &e).bloques[0].importe(), dec!(500));
+        // Ingeniería: el % del PEM no lleva margen encima; las jornadas sí
+        e.rol = Rol::Ingenieria;
+        assert!(calcular(&b, &e).margen.is_zero());
+        e.cobro = Cobro::Jornadas;
+        assert!(calcular(&b, &e).margen > Decimal::ZERO);
+        // Desactivado: manda el detallado
+        b.simple.activo = false;
+        assert!(calcular(&b, &e).lineas().any(|l| l.unidad == "h"));
     }
 }

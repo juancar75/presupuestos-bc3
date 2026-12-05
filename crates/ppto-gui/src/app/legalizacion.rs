@@ -12,14 +12,14 @@ use eframe::egui::{self, Color32, RichText};
 use ppto_core::Decimal;
 use ppto_core::formato::{eur, leer, num};
 use ppto_legalizacion::{
-    Baremo, Baremos, Calculo, Comunidad, Disciplina, Documento, EstadoPaso, Expediente, Lectura, Refrigerante,
+    Baremo, Baremos, Calculo, Cobro, Comunidad, Disciplina, Documento, EstadoPaso, Expediente, Lectura, Refrigerante,
     RegistroIf, Rol, Semaforo, Tamano, Tipo, TipoEdificio, Tramo, Uso, UsoPci, aplicar, calcular, capitulos, pasos,
 };
 use std::path::PathBuf;
 
 /// Costes, horas, margen y referencias editables en la ventana (los repartos
 /// por perfil y las tablas oficiales, en el JSON).
-const CAMPOS: [(&str, &str); 66] = [
+const CAMPOS: [(&str, &str); 80] = [
     ("Costes horarios (€/h)", "Ingeniero senior"),
     ("Costes horarios (€/h)", "Ingeniero junior"),
     ("Costes horarios (€/h)", "Técnico"),
@@ -86,6 +86,20 @@ const CAMPOS: [(&str, &str); 66] = [
     ("Referencia de mercado (€)", "RSIF por modelo"),
     ("Referencia de mercado (€)", "RSIF por repetido"),
     ("Referencia de mercado (€)", "RSIF mínimo"),
+    ("Baremo sencillo", "Coste de la jornada del ingeniero (€)"),
+    ("Baremo sencillo", "Horas de la jornada"),
+    ("Baremo sencillo", "Memoria RITE: jornadas fijas"),
+    ("Baremo sencillo", "Memoria RITE: jornadas por 100.000 € de PEM"),
+    ("Baremo sencillo", "Memoria PCI: jornadas fijas"),
+    ("Baremo sencillo", "Memoria PCI: jornadas por 100.000 € de PEM"),
+    ("Baremo sencillo", "Proyecto RITE: jornadas fijas"),
+    ("Baremo sencillo", "Proyecto RITE: jornadas por 100.000 € de PEM"),
+    ("Baremo sencillo", "Proyecto PCI: jornadas fijas"),
+    ("Baremo sencillo", "Proyecto PCI: jornadas por 100.000 € de PEM"),
+    ("Baremo sencillo", "Memoria: % del PEM"),
+    ("Baremo sencillo", "Memoria: mínimo (€)"),
+    ("Baremo sencillo", "Proyecto: % del PEM"),
+    ("Baremo sencillo", "Proyecto: mínimo (€)"),
 ];
 
 fn campo(b: &mut Baremo, i: usize) -> &mut Decimal {
@@ -156,8 +170,32 @@ fn campo(b: &mut Baremo, i: usize) -> &mut Decimal {
         63 => &mut b.rsif_circuito,
         64 => &mut b.rsif_repetido,
         65 => &mut b.rsif_minimo,
+        66 => &mut b.simple.coste_jornada,
+        67 => &mut b.simple.horas_jornada,
+        68 => &mut b.simple.memoria_rite.fijas,
+        69 => &mut b.simple.memoria_rite.por_100k,
+        70 => &mut b.simple.memoria_pci.fijas,
+        71 => &mut b.simple.memoria_pci.por_100k,
+        72 => &mut b.simple.proyecto_rite.fijas,
+        73 => &mut b.simple.proyecto_rite.por_100k,
+        74 => &mut b.simple.proyecto_pci.fijas,
+        75 => &mut b.simple.proyecto_pci.por_100k,
+        76 => &mut b.simple.pct_memoria,
+        77 => &mut b.simple.minimo_memoria,
+        78 => &mut b.simple.pct_proyecto,
+        79 => &mut b.simple.minimo_proyecto,
         _ => unreachable!("campo fuera de rango"),
     }
+}
+
+/// Selector de cobro del baremo sencillo (modo experto).
+fn cobro(ui: &mut egui::Ui, c: &mut Cobro) {
+    ui.horizontal(|ui| {
+        ui.label(RichText::new("Honorarios").strong())
+            .on_hover_text("Baremo sencillo: jornadas del ingeniero por tipo de documento, o un % del PEM con mínimo");
+        ui.radio_value(c, Cobro::Jornadas, "por jornadas");
+        ui.radio_value(c, Cobro::PorcentajePem, "por % del PEM");
+    });
 }
 
 fn texto(v: Decimal) -> String {
@@ -194,6 +232,8 @@ pub(super) struct VentanaLegalizacion {
     direccion: String,
     maquina: Maquina,
     carga: String,
+    /// Baremo sencillo (jornadas y % del PEM) en el editor; si no, el detallado.
+    simple_activo: bool,
 }
 
 /// Generador frigorífico de la instalación térmica (modo sencillo).
@@ -277,6 +317,7 @@ impl VentanaLegalizacion {
             direccion: String::new(),
             maquina: Maquina::Ninguna,
             carga: String::new(),
+            simple_activo: true,
         };
         v.recargar();
         v.leer_capitulos(p);
@@ -298,6 +339,7 @@ impl VentanaLegalizacion {
 
     fn cargar_edicion(&mut self) {
         let mut b = self.baremo().clone();
+        self.simple_activo = b.simple.activo || self.baremos.versiones.is_empty();
         self.campos = (0..CAMPOS.len()).map(|i| texto(*campo(&mut b, i))).collect();
         let a_texto = |v: &[Tramo]| {
             v.iter()
@@ -448,6 +490,7 @@ impl VentanaLegalizacion {
         }
         b.tramitacion = tramos;
         b.tramitacion_memoria = tramos_memoria;
+        b.simple.activo = self.simple_activo;
         match bs.guardar(&r) {
             Ok(()) => {
                 self.baremos = bs;
@@ -497,9 +540,9 @@ impl VentanaLegalizacion {
         let Some(r) = self.ruta.clone() else {
             return;
         };
-        let bs = Baremos {
-            versiones: vec![Baremo::ejemplo(self.anio)],
-        };
+        let mut b = Baremo::ejemplo(self.anio);
+        b.simple.activo = true;
+        let bs = Baremos { versiones: vec![b] };
         match bs.guardar(&r) {
             Ok(()) => {
                 self.recargar();
@@ -636,10 +679,24 @@ impl Aplicacion {
                     if v.editar {
                         ui.group(|ui| {
                             ui.label(RichText::new(format!("Costes y horas {}", v.anio)).strong());
+                            ui.horizontal(|ui| {
+                                ui.radio_value(&mut v.simple_activo, true, "Baremo sencillo: jornadas o % del PEM");
+                                ui.radio_value(&mut v.simple_activo, false, "Baremo detallado por tareas (avanzado)");
+                            });
+                            let simple = v.simple_activo;
                             egui::Grid::new("leg_campos").num_columns(4).show(ui, |ui| {
                                 let mut seccion = "";
                                 let mut col = 0;
                                 for ((sec, rotulo), t) in CAMPOS.iter().zip(v.campos.iter_mut()) {
+                                    // Sencillo: sus campos, el margen y los gastos de viaje
+                                    let visible = if simple {
+                                        matches!(*sec, "Baremo sencillo" | "Margen (%)" | "Desplazamientos")
+                                    } else {
+                                        *sec != "Baremo sencillo"
+                                    };
+                                    if !visible {
+                                        continue;
+                                    }
                                     if *sec != seccion {
                                         if col == 1 {
                                             ui.end_row();
@@ -658,13 +715,18 @@ impl Aplicacion {
                                     }
                                 }
                             });
-                            ui.label(RichText::new("Referencia de mercado: % del PEM por tramos (no forma el precio)").weak());
-                            ui.columns(2, |cols| {
-                                cols[0].label(RichText::new("Proyectos: % del PEM por tramos").strong());
-                                editar_tramos(&mut cols[0], &mut v.tramos);
-                                cols[1].label(RichText::new("Memorias: % del PEM por tramos").strong());
-                                editar_tramos(&mut cols[1], &mut v.tramos_memoria);
-                            });
+                            if !simple {
+                                ui.label(
+                                    RichText::new("Referencia de mercado: % del PEM por tramos (no forma el precio)")
+                                        .weak(),
+                                );
+                                ui.columns(2, |cols| {
+                                    cols[0].label(RichText::new("Proyectos: % del PEM por tramos").strong());
+                                    editar_tramos(&mut cols[0], &mut v.tramos);
+                                    cols[1].label(RichText::new("Memorias: % del PEM por tramos").strong());
+                                    editar_tramos(&mut cols[1], &mut v.tramos_memoria);
+                                });
+                            }
                             ui.horizontal(|ui| {
                                 if ui.button(format!("Guardar baremo {}", v.anio)).clicked() {
                                     v.guardar_baremo();
@@ -864,6 +926,9 @@ impl Aplicacion {
                         );
                         ui.label("€");
                     });
+                    if baremo.simple.activo {
+                        cobro(ui, &mut v.e.cobro);
+                    }
                     if del_presupuesto.is_zero() && v.pem_manual.trim().is_empty() {
                         ui.label(
                             RichText::new(
@@ -1358,6 +1423,14 @@ fn modo_sencillo(
                 }
             });
             ui.end_row();
+            if baremo.simple.activo {
+                ui.label("Honorarios");
+                ui.horizontal(|ui| {
+                    ui.radio_value(&mut v.e.cobro, Cobro::Jornadas, "por jornadas de ingeniero");
+                    ui.radio_value(&mut v.e.cobro, Cobro::PorcentajePem, "por % del importe");
+                });
+                ui.end_row();
+            }
         });
 
     // RSIF del generador frigorífico (RITE)
