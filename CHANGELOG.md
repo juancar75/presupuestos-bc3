@@ -5,6 +5,9 @@ versionado [semántico](https://semver.org/lang/es/).
 
 ## [Sin publicar]
 
+### Seguridad
+- Dependencias: serde_json 1.0.157 (avisos RUSTSEC-2026-0649, 0650 y 0659) y serde 1.0.230 (la 1.0.229 fue retirada).
+
 ### Añadido
 - **EICI PCI no industrial de Madrid 2026** (OCA Global, sin IVA): memorias inspeccionables de 218,41 € (una instalación) a 642,45 € (ocho o más); proyectos por instalaciones y superficie, de 449,71 € a 1.027,92 €; presión diferencial 163,40 €; segunda visita 303,70 €.
 
