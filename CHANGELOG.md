@@ -5,6 +5,8 @@ versionado [semántico](https://semver.org/lang/es/).
 
 ## [Sin publicar]
 
+## [0.1.0-alpha.93] - 2026-12-11
+
 ### Seguridad
 - Dependencias: serde_json 1.0.157 (avisos RUSTSEC-2026-0649, 0650 y 0659) y serde 1.0.230 (la 1.0.229 fue retirada).
 
