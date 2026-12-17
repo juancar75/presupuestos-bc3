@@ -5,6 +5,9 @@ versionado [semántico](https://semver.org/lang/es/).
 
 ## [Sin publicar]
 
+### Cambiado
+- **Barra superior con PEM y venta**: junto al PEM se ve siempre la venta de la obra sin IVA (con el margen propio de cada partida, las ventas bloqueadas y el descuento comercial). Se actualiza al cambiar los GG y BI.
+
 ### Pruebas
 - Código de la partida: pruebas de la interfaz que escriben en el campo (Intro cambia, Esc y vacío no), del código no válido u ocupado y del «Código» en el menú del árbol.
 

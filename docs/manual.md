@@ -54,7 +54,7 @@ En «Datos de la obra», junto a la carpeta: **?** explica dónde va cada cosa, 
 
 ## 3. La pantalla principal
 
-A la izquierda, el árbol de capítulos y partidas; a la derecha, las pestañas de trabajo. Arriba a la derecha, siempre el PEM.
+A la izquierda, el árbol de capítulos y partidas; a la derecha, las pestañas de trabajo. Arriba a la derecha, siempre el PEM y la venta sin IVA (PEM + GG + BI, o el margen propio de cada partida, menos el descuento comercial).
 
 | Pestaña | Para qué |
 | --- | --- |
