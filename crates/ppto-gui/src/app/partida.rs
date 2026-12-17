@@ -114,10 +114,31 @@ impl Aplicacion {
         });
         self.ruta_partida(ui, &padre, &hijo, acciones);
         ui.horizontal(|ui| {
-            let r = ui
-                .add(egui::Label::new(RichText::new(&c.codigo).strong().size(16.0)).sense(egui::Sense::click()))
-                .on_hover_text("Clic derecho: cambiar el código");
-            r.context_menu(|ui| super::arbol::editar_codigo(ui, r.id.with("codigo"), &c.codigo, acciones));
+            // El código se escribe aquí mismo: Intro (o salir del campo) lo cambia
+            // en todo el presupuesto; Esc lo deja como estaba.
+            let id_cod = ui.id().with(("codigo_partida", &c.codigo));
+            let mut cod = ui
+                .data_mut(|d| d.get_temp::<String>(id_cod))
+                .unwrap_or_else(|| c.codigo.clone());
+            let t = ui
+                .add(
+                    egui::TextEdit::singleline(&mut cod)
+                        .font(egui::FontId::proportional(16.0))
+                        .desired_width(110.0),
+                )
+                .on_hover_text(
+                    "Código: escriba el nuevo y pulse Intro. Cambia en todo el presupuesto (Ctrl+Z deshace); Esc lo deja como estaba.",
+                );
+            if t.lost_focus() {
+                let esc = ui.input(|i| i.key_pressed(egui::Key::Escape));
+                let nuevo = cod.trim();
+                if !esc && !nuevo.is_empty() && nuevo != c.codigo {
+                    acciones.push(Accion::Renombrar(c.codigo.clone(), nuevo.to_owned()));
+                }
+                ui.data_mut(|d| d.remove::<String>(id_cod));
+            } else if t.has_focus() {
+                ui.data_mut(|d| d.insert_temp(id_cod, cod));
+            }
             let mut unidad = c.unidad.clone();
             if ui
                 .add(egui::TextEdit::singleline(&mut unidad).desired_width(40.0))
