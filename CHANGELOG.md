@@ -5,6 +5,8 @@ versionado [semántico](https://semver.org/lang/es/).
 
 ## [Sin publicar]
 
+## [0.1.0-alpha.94] - 2026-12-17
+
 ### Cambiado
 - **Código de la partida editable a la vista**: en la ficha de la partida el código es un campo; se escribe el nuevo y Intro (o salir del campo) lo cambia en todo el presupuesto; Esc lo deja como estaba. En el árbol, el clic derecho en una partida trae también «Código» (antes solo en capítulos).
 
