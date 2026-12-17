@@ -258,7 +258,12 @@ impl Aplicacion {
             if self.cambios {
                 ui.label(RichText::new("* cambios sin guardar").color(Color32::from_rgb(220, 150, 40)));
             }
+            let venta = self.venta_obra();
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.label(RichText::new(format!("{} €", eur(venta))).size(20.0).strong())
+                    .on_hover_text("Venta sin IVA: PEM + GG + BI (o el margen propio de cada partida), menos el descuento comercial");
+                ui.label(RichText::new("Venta").weak());
+                ui.separator();
                 ui.label(RichText::new(format!("{} €", eur(self.calc.pem))).size(20.0).strong());
                 ui.label(RichText::new("PEM").weak());
             });
