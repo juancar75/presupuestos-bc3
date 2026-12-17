@@ -325,6 +325,9 @@ impl Default for FormOferta {
 pub struct Aplicacion {
     p: Presupuesto,
     calc: Calculo,
+    /// Venta de la obra sin IVA (tras el descuento comercial) para la barra
+    /// superior, calculada con estos GG y BI: (gg, bi, venta).
+    venta_cabecera: Option<(Decimal, Decimal, Decimal)>,
     fichero: Option<PathBuf>,
     presupuesto_id: Option<i64>,
     revisiones: Vec<InfoRevision>,
@@ -612,6 +615,7 @@ impl Aplicacion {
         let mut app = Self {
             p: suelo_radiante(),
             calc: Calculo::default(),
+            venta_cabecera: None,
             plegados: Default::default(),
             filtro_precios: Default::default(),
             filtro_mediciones: String::new(),
@@ -711,10 +715,27 @@ impl Aplicacion {
 
     fn recalcular(&mut self) {
         self.calc = Calculo::de(&self.p);
+        self.venta_cabecera = None;
         if let Some(v) = &mut self.ventana_obra {
             v.sucia = true;
         }
         self.enlace.sucia = true;
+    }
+
+    /// Venta sin IVA de la obra (margen propio de cada partida, ventas
+    /// bloqueadas y descuento comercial), recalculada solo si cambian la obra
+    /// o los GG y BI.
+    fn venta_obra(&mut self) -> Decimal {
+        if let Some((gg, bi, v)) = self.venta_cabecera
+            && gg == self.gg
+            && bi == self.bi
+        {
+            return v;
+        }
+        let (venta, desc) = self.p.venta_y_descuento(self.gg, self.bi).unwrap_or_default();
+        let v = venta - desc;
+        self.venta_cabecera = Some((self.gg, self.bi, v));
+        v
     }
 
     fn marcar_cambio(&mut self) {
