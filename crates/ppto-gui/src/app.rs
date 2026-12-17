@@ -1209,6 +1209,7 @@ fn menu_linea(ui: &mut Ui, padre: &str, hijo: &str, es_capitulo: bool, acciones:
         if ui.button("Sustituir en todo el presupuesto por…").clicked() {
             acciones.push(Accion::PedirSustituir(hijo.to_owned()));
         }
+        arbol::editar_codigo(ui, ui.id().with(("codigo_linea", hijo)), hijo, acciones);
         ui.label(
             RichText::new("Ctrl + clic o Mayús + clic: elegir varias")
                 .weak()

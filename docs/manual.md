@@ -70,7 +70,7 @@ A la izquierda, el árbol de capítulos y partidas; a la derecha, las pestañas 
 
 En las tablas, las celdas con recuadro se editan: escribe y pulsa Intro.
 
-**Cambiar códigos**: clic derecho en un capítulo del árbol, en el código de la partida (arriba en la pestaña Partida) o en una línea del descompuesto → «Código» → escribe el nuevo y «Cambiar». Cambia en todo el presupuesto (líneas, mediciones, contradictorios y certificaciones). Clic derecho en el nombre de la obra → **Renumerar capítulos** los deja en orden: C01, C02… y los subcapítulos C01.01, C01.02… (las partidas no cambian). Las dos cosas se deshacen con Ctrl+Z.
+**Cambiar códigos**: en la pestaña Partida, el código de arriba se escribe directamente (Intro para cambiarlo, Esc para dejarlo). También con clic derecho en un capítulo o una partida del árbol, o en una línea del descompuesto → «Código» → escribe el nuevo y «Cambiar». Cambia en todo el presupuesto (líneas, mediciones, contradictorios y certificaciones). Clic derecho en el nombre de la obra → **Renumerar capítulos** los deja en orden: C01, C02… y los subcapítulos C01.01, C01.02… (las partidas no cambian). Las dos cosas se deshacen con Ctrl+Z.
 
 **Elegir varias partidas** en el árbol: Ctrl + clic añade o quita una; Mayús + clic elige el bloque desde la última, dentro del mismo capítulo (Esc deja de elegir). Clic derecho sobre una de ellas: cuánto suman, **Mover a…** o **Copiar a…** otro capítulo, excluir o quitar «excluida», marcar o quitar «incluida en otra», o quitarlas. Todo se hace de una vez y se deshace con un solo Ctrl+Z; si algo falla, no se cambia nada.
 
