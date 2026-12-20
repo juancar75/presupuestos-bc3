@@ -5,6 +5,8 @@ versionado [semántico](https://semver.org/lang/es/).
 
 ## [Sin publicar]
 
+## [0.1.0-alpha.95] - 2026-12-20
+
 ### Cambiado
 - **Barra superior con PEM y venta**: junto al PEM se ve siempre la venta de la obra sin IVA (con el margen propio de cada partida, las ventas bloqueadas y el descuento comercial). Se actualiza al cambiar los GG y BI.
 
