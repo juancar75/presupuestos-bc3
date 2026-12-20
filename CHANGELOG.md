@@ -5,6 +5,9 @@ versionado [semántico](https://semver.org/lang/es/).
 
 ## [Sin publicar]
 
+### Pruebas
+- Código de la partida: pruebas de la interfaz que escriben en el campo (Intro cambia, Esc y vacío no), del código no válido u ocupado y del «Código» en el menú del árbol.
+
 ## [0.1.0-alpha.94] - 2026-12-17
 
 ### Cambiado
