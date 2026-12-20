@@ -3994,3 +3994,30 @@ fn el_menu_de_una_partida_en_el_arbol_trae_codigo() {
     assert!(textos.iter().any(|t| t == "Cambiar"), "{textos:?}");
     assert!(acciones.is_empty());
 }
+
+#[test]
+fn cabecera_con_pem_y_venta() {
+    use obra::OpObra;
+    let mut app = Aplicacion::sin_ventana();
+    let (venta, _) = app.p.venta_y_descuento(app.gg, app.bi).unwrap();
+    assert!(venta > app.calc.pem, "con GG y BI la venta pasa del PEM");
+    assert_eq!(app.venta_obra(), venta);
+    // Cambiar los GG en Resumen se ve sin recalcular la obra
+    app.gg += dec!(5);
+    let (v2, _) = app.p.venta_y_descuento(app.gg, app.bi).unwrap();
+    assert!(v2 > venta);
+    assert_eq!(app.venta_obra(), v2);
+    // El descuento comercial se resta
+    app.aplicar(vec![Accion::Obra(OpObra::Descuento(Some(
+        ppto_core::venta::DescuentoComercial::porcentaje(dec!(10)),
+    )))]);
+    let (v3, desc) = app.p.venta_y_descuento(app.gg, app.bi).unwrap();
+    assert!(desc > Decimal::ZERO);
+    assert_eq!(app.venta_obra(), v3 - desc);
+    // Se pinta la barra superior
+    let ctx = Context::default();
+    for _ in 0..2 {
+        let mut out = ctx.run_ui(RawInput::default(), |ui| app.pantalla(ui));
+        out.textures_delta.clear();
+    }
+}
