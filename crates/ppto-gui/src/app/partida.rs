@@ -114,31 +114,7 @@ impl Aplicacion {
         });
         self.ruta_partida(ui, &padre, &hijo, acciones);
         ui.horizontal(|ui| {
-            // El código se escribe aquí mismo: Intro (o salir del campo) lo cambia
-            // en todo el presupuesto; Esc lo deja como estaba.
-            let id_cod = ui.id().with(("codigo_partida", &c.codigo));
-            let mut cod = ui
-                .data_mut(|d| d.get_temp::<String>(id_cod))
-                .unwrap_or_else(|| c.codigo.clone());
-            let t = ui
-                .add(
-                    egui::TextEdit::singleline(&mut cod)
-                        .font(egui::FontId::proportional(16.0))
-                        .desired_width(110.0),
-                )
-                .on_hover_text(
-                    "Código: escriba el nuevo y pulse Intro. Cambia en todo el presupuesto (Ctrl+Z deshace); Esc lo deja como estaba.",
-                );
-            if t.lost_focus() {
-                let esc = ui.input(|i| i.key_pressed(egui::Key::Escape));
-                let nuevo = cod.trim();
-                if !esc && !nuevo.is_empty() && nuevo != c.codigo {
-                    acciones.push(Accion::Renombrar(c.codigo.clone(), nuevo.to_owned()));
-                }
-                ui.data_mut(|d| d.remove::<String>(id_cod));
-            } else if t.has_focus() {
-                ui.data_mut(|d| d.insert_temp(id_cod, cod));
-            }
+            campo_codigo(ui, &c.codigo, acciones);
             let mut unidad = c.unidad.clone();
             if ui
                 .add(egui::TextEdit::singleline(&mut unidad).desired_width(40.0))
@@ -1206,5 +1182,40 @@ fn combo_naturaleza(ui: &mut Ui, c: &ppto_core::Concepto, oscuro: bool, acciones
         );
     if n != vista {
         acciones.push(Accion::Naturaleza(c.codigo.clone(), n));
+    }
+}
+
+/// Id del campo del código de la partida abierta.
+pub(super) fn id_campo_codigo(codigo: &str) -> egui::Id {
+    egui::Id::new(("campo_codigo_partida", codigo))
+}
+
+/// El código se escribe aquí mismo: Intro (o salir del campo) lo cambia en
+/// todo el presupuesto; Esc lo deja como estaba.
+pub(super) fn campo_codigo(ui: &mut Ui, codigo: &str, acciones: &mut Vec<Accion>) {
+    let id = id_campo_codigo(codigo);
+    let id_txt = id.with("texto");
+    let mut cod = ui
+        .data_mut(|d| d.get_temp::<String>(id_txt))
+        .unwrap_or_else(|| codigo.to_owned());
+    let t = ui
+        .add(
+            egui::TextEdit::singleline(&mut cod)
+                .id(id)
+                .font(egui::FontId::proportional(16.0))
+                .desired_width(110.0),
+        )
+        .on_hover_text(
+            "Código: escriba el nuevo y pulse Intro. Cambia en todo el presupuesto (Ctrl+Z deshace); Esc lo deja como estaba.",
+        );
+    if t.lost_focus() {
+        let esc = ui.input(|i| i.key_pressed(egui::Key::Escape));
+        let nuevo = cod.trim();
+        if !esc && !nuevo.is_empty() && nuevo != codigo {
+            acciones.push(Accion::Renombrar(codigo.to_owned(), nuevo.to_owned()));
+        }
+        ui.data_mut(|d| d.remove::<String>(id_txt));
+    } else if t.has_focus() {
+        ui.data_mut(|d| d.insert_temp(id_txt, cod));
     }
 }

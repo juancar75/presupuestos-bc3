@@ -3834,3 +3834,163 @@ fn legalizacion_sin_baremo_aplica_las_tasas_publicas() {
         assert!(v.tasa_rite_sin_baremo().is_some());
     }
 }
+
+/// Pinta la pestaña Partida con unos eventos de teclado; con `enfocar`, antes
+/// pone el foco en el campo del código.
+fn teclear_en_codigo(
+    app: &mut Aplicacion,
+    ctx: &Context,
+    enfocar: Option<&str>,
+    eventos: Vec<egui::Event>,
+) -> Vec<Accion> {
+    if let Some(c) = enfocar {
+        let id = partida::id_campo_codigo(c);
+        ctx.memory_mut(|m| m.request_focus(id));
+    }
+    let mut acciones = Vec::new();
+    let entrada = RawInput {
+        events: eventos,
+        ..Default::default()
+    };
+    let mut out = ctx.run_ui(entrada, |ui| {
+        egui::CentralPanel::default_margins().show(ui, |ui| app.pestana_partida(ui, &mut acciones));
+    });
+    out.textures_delta.clear();
+    acciones
+}
+
+fn tecla(key: egui::Key, modifiers: egui::Modifiers) -> egui::Event {
+    egui::Event::Key {
+        key,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers,
+    }
+}
+
+#[test]
+fn cambiar_el_codigo_escribiendo_en_la_ficha_de_la_partida() {
+    use egui::{Key, Modifiers};
+    let mut app = Aplicacion::sin_ventana();
+    app.aplicar(vec![Accion::Seleccionar("C01".into(), "SR.M2".into())]);
+    let pem = app.calc.pem;
+    let ctx = Context::default();
+    assert!(teclear_en_codigo(&mut app, &ctx, None, vec![]).is_empty());
+    assert!(teclear_en_codigo(&mut app, &ctx, Some("SR.M2"), vec![]).is_empty());
+    assert!(
+        ctx.memory(|m| m.has_focus(partida::id_campo_codigo("SR.M2"))),
+        "el código es un campo"
+    );
+    // Escribir el nuevo y pulsar Intro
+    let mut acciones = teclear_en_codigo(
+        &mut app,
+        &ctx,
+        None,
+        vec![tecla(Key::A, Modifiers::COMMAND), egui::Event::Text("12.02".into())],
+    );
+    assert!(acciones.is_empty(), "no cambia hasta Intro");
+    acciones.extend(teclear_en_codigo(
+        &mut app,
+        &ctx,
+        None,
+        vec![tecla(Key::Enter, Modifiers::NONE)],
+    ));
+    assert!(
+        acciones
+            .iter()
+            .any(|a| matches!(a, Accion::Renombrar(v, n) if v == "SR.M2" && n == "12.02")),
+        "Intro cambia el código"
+    );
+    app.aplicar(acciones);
+    assert!(app.p.conceptos.contains_key("12.02"));
+    assert!(!app.p.conceptos.contains_key("SR.M2"));
+    assert_eq!(app.sel.as_ref().map(|s| s.1.as_str()), Some("12.02"));
+    assert_eq!(app.calc.pem, pem);
+    // El campo enseña ya el código nuevo y se puede volver a cambiar
+    assert!(teclear_en_codigo(&mut app, &ctx, None, vec![]).is_empty());
+    app.deshacer();
+    assert!(app.p.conceptos.contains_key("SR.M2"));
+}
+
+#[test]
+fn esc_en_el_codigo_de_la_partida_no_cambia_nada() {
+    use egui::{Key, Modifiers};
+    let mut app = Aplicacion::sin_ventana();
+    app.aplicar(vec![Accion::Seleccionar("C01".into(), "SR.M2".into())]);
+    let ctx = Context::default();
+    teclear_en_codigo(&mut app, &ctx, None, vec![]);
+    teclear_en_codigo(&mut app, &ctx, Some("SR.M2"), vec![]);
+    let mut acciones = teclear_en_codigo(
+        &mut app,
+        &ctx,
+        None,
+        vec![tecla(Key::A, Modifiers::COMMAND), egui::Event::Text("OTRO".into())],
+    );
+    acciones.extend(teclear_en_codigo(
+        &mut app,
+        &ctx,
+        None,
+        vec![tecla(Key::Escape, Modifiers::NONE)],
+    ));
+    acciones.extend(teclear_en_codigo(&mut app, &ctx, None, vec![]));
+    assert!(
+        !acciones.iter().any(|a| matches!(a, Accion::Renombrar(..))),
+        "Esc no cambia"
+    );
+    // Vacío o igual tampoco
+    teclear_en_codigo(&mut app, &ctx, Some("SR.M2"), vec![]);
+    let mut acciones = teclear_en_codigo(
+        &mut app,
+        &ctx,
+        None,
+        vec![
+            tecla(Key::A, Modifiers::COMMAND),
+            tecla(Key::Backspace, Modifiers::NONE),
+        ],
+    );
+    acciones.extend(teclear_en_codigo(
+        &mut app,
+        &ctx,
+        None,
+        vec![tecla(Key::Enter, Modifiers::NONE)],
+    ));
+    assert!(!acciones.iter().any(|a| matches!(a, Accion::Renombrar(..))));
+    assert!(app.p.conceptos.contains_key("SR.M2"));
+}
+
+#[test]
+fn codigo_no_valido_u_ocupado_avisa_y_no_cambia() {
+    let mut app = Aplicacion::sin_ventana();
+    let antes = app.p.conceptos.len();
+    // Carácter reservado del BC3, código ocupado y espacios
+    for nuevo in ["12|01", "C01", "SR.COL8"] {
+        app.aplicar(vec![Accion::Renombrar("SR.M2".into(), nuevo.into())]);
+        assert!(app.p.conceptos.contains_key("SR.M2"), "{nuevo} no debe aceptarse");
+    }
+    assert_eq!(app.p.conceptos.len(), antes);
+    // Con espacios alrededor se recorta
+    app.aplicar(vec![Accion::Renombrar("SR.M2".into(), "  12.01 ".into())]);
+    assert!(app.p.conceptos.contains_key("12.01"));
+}
+
+#[test]
+fn el_menu_de_una_partida_en_el_arbol_trae_codigo() {
+    let ctx = Context::default();
+    let mut acciones = Vec::new();
+    let mut textos = Vec::new();
+    for _ in 0..2 {
+        let mut out = ctx.run_ui(RawInput::default(), |ui| {
+            menu_linea(ui, "C01", "SR.M2", false, &mut acciones);
+        });
+        out.textures_delta.clear();
+        for s in &out.shapes {
+            if let egui::epaint::Shape::Text(t) = &s.shape {
+                textos.push(t.galley.text().to_owned());
+            }
+        }
+    }
+    assert!(textos.iter().any(|t| t == "Código:"), "{textos:?}");
+    assert!(textos.iter().any(|t| t == "Cambiar"), "{textos:?}");
+    assert!(acciones.is_empty());
+}
