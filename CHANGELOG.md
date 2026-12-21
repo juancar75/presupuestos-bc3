@@ -5,6 +5,9 @@ versionado [semántico](https://semver.org/lang/es/).
 
 ## [Sin publicar]
 
+### Cambiado
+- **Importar un BC3 ya no sustituye la obra abierta: se añade a ella.** Archivo → Importar → «BC3: añadir a esta obra…» (y soltar un `.bc3` sobre la ventana) suma sus capítulos al final de la obra; lo que ya había no cambia (precios, descompuestos, descuentos y mediciones mandan) y lo que choca entra como `CÓDIGO_1`. Se deshace con Ctrl+Z. Para sustituirla, «BC3 como obra nueva…». Sin obra abierta, se abre como siempre.
+
 ## [0.1.0-alpha.95] - 2026-12-20
 
 ### Cambiado

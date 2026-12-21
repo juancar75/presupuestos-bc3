@@ -315,6 +315,40 @@ fn comparar_dos_revisiones() {
 }
 
 #[test]
+fn anadir_una_obra_entera_sin_perder_la_abierta() {
+    use ppto_core::fragmento::anadir_obra;
+    // Obra abierta: el suelo radiante ya valorado (C01 7.005,15 €)
+    let mut abierta = suelo_radiante();
+    let pem = abierta.pem().unwrap();
+    let antes = abierta.clone();
+    let capitulos = abierta.concepto(&abierta.raiz).unwrap().descomposicion.len();
+
+    // BC3 del cliente con otros capítulos, sin precios, y uno que choca (C01)
+    let mut ciego = Presupuesto::new("Ciego", "CIEGO", "Fontanería y bombas");
+    ciego.nuevo_capitulo("CIEGO", "31", "Fontanería").unwrap();
+    ciego.nueva_partida("31", "F.01", "m", "Tubería PEX 20").unwrap();
+    ciego.nuevo_capitulo("CIEGO", "C01", "Otro C01 del cliente").unwrap();
+    ciego.nueva_partida("C01", "B.01", "u", "Grupo de presión").unwrap();
+
+    let inf = anadir_obra(&mut abierta, &ciego).unwrap();
+    // Se suman los capítulos: 31 entra tal cual y el C01 del cliente como C01_1
+    assert_eq!(inf.pegados, ["31", "C01_1"]);
+    assert_eq!(inf.renombrados, [("C01".to_owned(), "C01_1".to_owned())]);
+    let raiz = abierta.concepto(&abierta.raiz).unwrap();
+    assert_eq!(raiz.descomposicion.len(), capitulos + 2);
+    // Lo que ya estaba no cambia: mismo PEM, mismo C01 y mismas mediciones
+    assert_eq!(abierta.pem().unwrap(), pem);
+    assert_eq!(abierta.concepto("C01").unwrap(), antes.concepto("C01").unwrap());
+    for (k, m) in &antes.mediciones {
+        assert_eq!(abierta.mediciones.get(k), Some(m));
+    }
+    assert!(abierta.conceptos.contains_key("F.01"));
+    assert!(abierta.conceptos.contains_key("B.01"));
+    // La raíz del ciego no entra: los capítulos cuelgan de la raíz abierta
+    assert!(!abierta.conceptos.contains_key("CIEGO"));
+}
+
+#[test]
 fn copiar_y_pegar_entre_obras() {
     use ppto_core::fragmento::{Fragmento, copiar, pegar};
     let a = suelo_radiante();

@@ -40,6 +40,7 @@ impl Aplicacion {
             pintor.rect_filled(pantalla, 0.0, Color32::from_black_alpha(150));
             let texto = match encima.first().and_then(|r| tipo_soltado(r)) {
                 Some(Soltado::Obra) => "Suelte para abrir la obra",
+                Some(Soltado::Bc3) if self.hay_obra_abierta() => "Suelte para añadir el BC3 a esta obra",
                 Some(Soltado::Bc3) => "Suelte para abrir el BC3 como obra nueva",
                 Some(Soltado::Ciego) => "Suelte para importar el ciego (Excel de Presto)",
                 None => "Solo se abren obras (.sqlite), BC3 o Excel de un ciego",
@@ -64,7 +65,9 @@ impl Aplicacion {
             ));
             return;
         }
-        if self.cambios && !self.es_ejemplo {
+        // Un BC3 sobre una obra abierta se añade a ella: no se pierde nada
+        let anade = tipo_soltado(&ruta) == Some(Soltado::Bc3) && self.hay_obra_abierta();
+        if self.cambios && !self.es_ejemplo && !anade {
             self.soltado_pendiente = Some(ruta);
         } else {
             self.abrir_soltado(ruta);

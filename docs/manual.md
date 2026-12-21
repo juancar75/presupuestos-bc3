@@ -27,8 +27,10 @@ La configuración (bases, especialidades, recientes, carpeta de tarifas) vive en
 
 - **Seguir con una reciente**: la ventana «Nuevo presupuesto» muestra los 5 últimos; Archivo → «Abrir reciente», los 10 últimos. Los que ya no existen salen en gris.
 - **Abrir…** (Ctrl+O): abre un `.sqlite`; empieza en la carpeta del último abierto.
-- **Soltar el fichero en la ventana** (como en Presto): arrastre desde el Explorador una obra `.sqlite`, un `.bc3` (se abre como obra nueva) o el Excel de un ciego. Mientras lo arrastra por encima, la ventana dice qué va a hacer. Si la obra abierta tiene cambios sin guardar, pregunta antes: «Guardar y abrir», «Abrir sin guardar» o «Cancelar».
+- **Soltar el fichero en la ventana** (como en Presto): arrastre desde el Explorador una obra `.sqlite`, un `.bc3` o el Excel de un ciego. Un `.bc3` soltado sobre una obra abierta **se añade a ella** (ver «Importar un BC3»); sin obra abierta, se abre como obra nueva. Mientras lo arrastra por encima, la ventana dice qué va a hacer. Si lo soltado sustituye una obra con cambios sin guardar, pregunta antes: «Guardar y abrir», «Abrir sin guardar» o «Cancelar».
 - **Importar un BC3** (Archivo → Importar): de Presto o de otro programa. Si trae los descuentos a la vista (PVP + línea de descuento), se recuperan como tarifa + descuento del fabricante.
+  - **Con una obra abierta, el BC3 se añade a ella** («BC3: añadir a esta obra…»): sus capítulos entran al final de la obra y lo que ya había no cambia (precios, descompuestos, descuentos, mediciones). Un recurso que ya existe con otro precio usa el de la obra abierta; una partida o un capítulo con el mismo código y otro contenido entra como `CÓDIGO_1`, y el mensaje lo dice. Ctrl+Z lo deshace entero. Sirve, por ejemplo, para meter en la obra de ventilación ya valorada los capítulos de fontanería que manda el cliente después.
+  - **«BC3 como obra nueva…»** abre el BC3 en lugar de la obra abierta (guárdela antes).
 - **Ciego del cliente**: BC3 o Excel sin precios. Al importarlo se abre sola la comprobación antes de valorar (apartado 4).
 - **Ejemplo para practicar** (Ayuda → «Abrir el ejemplo para practicar» o abajo en la pantalla de inicio): una obra inventada de suelo radiante. Mientras está abierto sale una franja naranja «EJEMPLO — datos inventados», guardarlo pide siempre un nombre nuevo y Claude no lo valora.
 
