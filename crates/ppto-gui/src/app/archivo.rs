@@ -227,8 +227,86 @@ impl Aplicacion {
         }
     }
 
-    /// Importa un BC3 como obra nueva; `false` si no se pudo (la obra abierta no cambia).
+    /// «BC3 como obra nueva…»: sustituye lo que haya en pantalla.
+    pub(super) fn dialogo_importar_nueva(&mut self) {
+        if let Some(ruta) = rfd::FileDialog::new()
+            .add_filter("FIEBDC-3 (BC3)", &["bc3", "BC3"])
+            .pick_file()
+        {
+            let _ = self.importar_bc3_nueva(ruta);
+        }
+    }
+
+    /// Hay una obra de verdad en pantalla (ni la pantalla de inicio, ni el
+    /// ejemplo, ni un presupuesto vacío): importar un BC3 la completa.
+    pub(super) fn hay_obra_abierta(&self) -> bool {
+        !self.inicio
+            && !self.es_ejemplo
+            && self
+                .p
+                .conceptos
+                .get(&self.p.raiz)
+                .is_some_and(|r| !r.descomposicion.is_empty())
+    }
+
+    /// Importa un BC3: si hay una obra abierta, **lo añade a ella** (sus
+    /// precios, descompuestos y mediciones no cambian y se puede deshacer);
+    /// si no, lo abre como obra nueva. `false` si no se pudo.
     pub(super) fn importar_bc3(&mut self, ruta: PathBuf) -> bool {
+        if self.hay_obra_abierta() {
+            self.anadir_bc3(ruta)
+        } else {
+            self.importar_bc3_nueva(ruta)
+        }
+    }
+
+    /// Añade los capítulos de un BC3 al final de la obra abierta, como pegar
+    /// entre obras: lo que ya hay manda (precios, descuentos, mediciones) y lo
+    /// que choca entra renombrado (`CÓDIGO_1`). Se deshace con Ctrl+Z.
+    pub(super) fn anadir_bc3(&mut self, ruta: PathBuf) -> bool {
+        let nombre = ruta
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let imp = match ppto_bc3::importar_fichero(&ruta) {
+            Ok(imp) => imp,
+            Err(e) => {
+                self.error(format!("No se pudo importar: {e}"));
+                return false;
+            }
+        };
+        let mut f = match ppto_core::fragmento::copiar_obra(&imp.presupuesto) {
+            Ok(f) => f,
+            Err(e) => {
+                self.error(format!("No se pudo añadir {nombre}: {e}"));
+                return false;
+            }
+        };
+        f.obra = nombre.clone();
+        let antes = self.p.clone();
+        let raiz = self.p.raiz.clone();
+        self.aplicar(vec![Accion::PegarFragmento(Box::new(f), raiz)]);
+        if self.p == antes {
+            // El pegado falló (el error ya está en pantalla): nada cambió
+            return false;
+        }
+        let problemas = imp.errores() + imp.avisos() + imp.discrepancias.len();
+        if problemas > 0 {
+            let previo = self.mensaje.as_ref().map(|(t, _)| t.clone()).unwrap_or_default();
+            self.info(format!(
+                "{previo} Lectura de {nombre}: {} errores, {} avisos, {} precios que no cuadran.",
+                imp.errores(),
+                imp.avisos(),
+                imp.discrepancias.len()
+            ));
+            self.ver_informe = true;
+        }
+        self.informe = Some(imp);
+        true
+    }
+
+    /// Importa un BC3 como obra nueva; `false` si no se pudo (la obra abierta no cambia).
+    pub(super) fn importar_bc3_nueva(&mut self, ruta: PathBuf) -> bool {
         match ppto_bc3::importar_fichero(&ruta) {
             Ok(imp) => {
                 self.ciego = None;

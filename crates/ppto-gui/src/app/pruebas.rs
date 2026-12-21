@@ -3686,11 +3686,25 @@ fn abrir_obra_bc3_o_ciego_soltando_el_fichero() {
     });
     s.textures_delta.clear();
     assert!(app.p.conceptos.contains_key("SR.M2"));
-    // Con cambios sin guardar, antes pregunta (no se abre todavía)
+    // Con cambios sin guardar, un BC3 sobre la obra abierta se añade a ella:
+    // no pregunta y la obra sigue siendo la misma
     app.cambios = true;
     app.p.nombre = "cambiada".into();
     let entrada = RawInput {
         dropped_files: vec![std::sync::Arc::new(FicheroSoltado(bc3))],
+        ..Default::default()
+    };
+    let mut s = ctx.run_ui(entrada, |ui| {
+        let c = ui.ctx().clone();
+        app.recoger_soltados(&c);
+        app.ventana_soltado(&c);
+    });
+    s.textures_delta.clear();
+    assert!(app.soltado_pendiente.is_none());
+    assert_eq!(app.p.nombre, "cambiada");
+    // Lo que sustituye la obra (otra obra o un ciego en Excel) antes pregunta
+    let entrada = RawInput {
+        dropped_files: vec![std::sync::Arc::new(FicheroSoltado(dir.join("ciego.xlsx")))],
         ..Default::default()
     };
     let mut s = ctx.run_ui(entrada, |ui| {
@@ -4020,4 +4034,51 @@ fn cabecera_con_pem_y_venta() {
         let mut out = ctx.run_ui(RawInput::default(), |ui| app.pantalla(ui));
         out.textures_delta.clear();
     }
+}
+
+#[test]
+fn importar_bc3_sobre_una_obra_abierta_la_completa() {
+    let dir = std::env::temp_dir().join(format!("gui-anadir-bc3-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    // Ciego del cliente con un capítulo nuevo (31) y uno que choca (C01)
+    let mut ciego = Presupuesto::new("Ciego", "CIEGO", "Fontanería");
+    ciego.nuevo_capitulo("CIEGO", "31", "Fontanería").unwrap();
+    ciego.nueva_partida("31", "F.01", "m", "Tubería PEX 20").unwrap();
+    ciego.nuevo_capitulo("CIEGO", "C01", "Otro C01").unwrap();
+    ciego.nueva_partida("C01", "B.01", "u", "Grupo de presión").unwrap();
+    let ruta = dir.join("ciego.bc3");
+    ppto_bc3::exportar_fichero(&ciego, &Default::default(), &ruta).unwrap();
+
+    // Obra abierta y valorada (no el ejemplo): el BC3 se añade, no la sustituye
+    let mut app = Aplicacion::sin_ventana();
+    app.cargar_presupuesto(suelo_radiante());
+    assert!(app.hay_obra_abierta());
+    let pem = app.p.pem().unwrap();
+    let c01 = app.p.concepto("C01").unwrap().clone();
+    let n = app.p.concepto(&app.p.raiz).unwrap().descomposicion.len();
+    assert!(app.importar_bc3(ruta.clone()));
+    let raiz = app.p.concepto(&app.p.raiz).unwrap();
+    assert_eq!(raiz.descomposicion.len(), n + 2);
+    assert!(raiz.descomposicion.iter().any(|l| l.hijo == "31"));
+    assert!(raiz.descomposicion.iter().any(|l| l.hijo == "C01_1"));
+    assert_eq!(app.p.pem().unwrap(), pem, "lo valorado no cambia");
+    assert_eq!(app.p.concepto("C01").unwrap(), &c01);
+    assert!(app.mensaje.as_ref().is_some_and(|(t, _)| t.contains("C01 → C01_1")));
+    // Ctrl+Z lo quita entero
+    app.deshacer();
+    assert_eq!(app.p.concepto(&app.p.raiz).unwrap().descomposicion.len(), n);
+    assert!(!app.p.conceptos.contains_key("F.01"));
+
+    // Sin obra abierta (pantalla de inicio): se abre como obra nueva
+    let mut nueva = Aplicacion::sin_ventana();
+    nueva.nuevo_presupuesto();
+    assert!(!nueva.hay_obra_abierta());
+    assert!(nueva.importar_bc3(ruta.clone()));
+    assert!(nueva.p.conceptos.contains_key("F.01"));
+    assert!(!nueva.p.conceptos.contains_key("SR.M2"));
+
+    // «Como obra nueva» sustituye aunque haya obra abierta
+    assert!(app.importar_bc3_nueva(ruta));
+    assert!(!app.p.conceptos.contains_key("SR.M2"));
+    std::fs::remove_dir_all(&dir).ok();
 }

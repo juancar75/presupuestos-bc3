@@ -158,7 +158,7 @@ impl Aplicacion {
                     .add_filter("BC3", &["bc3", "BC3"])
                     .set_title("Presupuesto del cliente (BC3)")
                     .pick_file()
-                    .is_some_and(|r| self.importar_bc3(r));
+                    .is_some_and(|r| self.importar_bc3_nueva(r));
                 if ok {
                     self.especialidades = es;
                 }

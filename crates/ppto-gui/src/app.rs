@@ -600,7 +600,7 @@ impl Aplicacion {
             Some(ruta) => {
                 let es_bc3 = ruta.extension().is_some_and(|e| e.eq_ignore_ascii_case("bc3"));
                 if es_bc3 {
-                    let _ = app.importar_bc3(ruta);
+                    let _ = app.importar_bc3_nueva(ruta);
                 } else {
                     app.abrir(ruta)
                 }

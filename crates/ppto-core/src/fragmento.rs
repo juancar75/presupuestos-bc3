@@ -139,6 +139,29 @@ pub fn copiar(p: &Presupuesto, padre: &str, hijos: &[String]) -> Result<Fragment
     })
 }
 
+/// Copia todo lo que cuelga de la raíz de `p` (sus capítulos y partidas de
+/// primer nivel), para **añadir una obra entera a otra**: un BC3 importado
+/// sobre la obra abierta, sin sustituirla.
+pub fn copiar_obra(p: &Presupuesto) -> Result<Fragmento, ErrorMotor> {
+    let hijos: Vec<String> = p
+        .concepto(&p.raiz)?
+        .descomposicion
+        .iter()
+        .map(|l| l.hijo.clone())
+        .collect();
+    copiar(p, &p.raiz, &hijos)
+}
+
+/// Añade a la obra `p` todo el contenido de la obra `otra`, al final de su
+/// raíz, con las reglas de pegar: lo que ya hay en `p` no cambia (sus
+/// precios, descompuestos, descuentos y mediciones mandan) y lo que choca
+/// entra renombrado. Todo o nada.
+pub fn anadir_obra(p: &mut Presupuesto, otra: &Presupuesto) -> Result<InformePegado, ErrorMotor> {
+    let f = copiar_obra(otra)?;
+    let raiz = p.raiz.clone();
+    pegar(p, &f, &raiz)
+}
+
 /// Pega el fragmento al final del capítulo `destino`. Todo o nada.
 pub fn pegar(p: &mut Presupuesto, f: &Fragmento, destino: &str) -> Result<InformePegado, ErrorMotor> {
     let copia = p.clone();

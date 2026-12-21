@@ -367,7 +367,27 @@ impl Aplicacion {
             }
         });
         ui.menu_button("📥 Importar", |ui| {
-            if ui
+            if self.hay_obra_abierta() {
+                if ui
+                    .button("BC3: añadir a esta obra…")
+                    .on_hover_text(
+                        "Suma los capítulos del BC3 al final de la obra abierta. Lo que ya hay no cambia \
+                         (precios, descompuestos, mediciones); si un código choca, entra como CÓDIGO_1. Ctrl+Z lo deshace.",
+                    )
+                    .clicked()
+                {
+                    ui.close();
+                    self.dialogo_importar();
+                }
+                if ui
+                    .button("BC3 como obra nueva…")
+                    .on_hover_text("Abre el BC3 en lugar de la obra abierta (guárdela antes)")
+                    .clicked()
+                {
+                    ui.close();
+                    self.dialogo_importar_nueva();
+                }
+            } else if ui
                 .button("BC3…")
                 .on_hover_text("Leer un presupuesto FIEBDC-3 (p. ej. exportado de Presto)")
                 .clicked()
