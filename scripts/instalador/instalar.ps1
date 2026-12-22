@@ -17,26 +17,41 @@ $origen  = Split-Path -Parent $MyInvocation.MyCommand.Path
 $destino = Join-Path $env:LOCALAPPDATA 'Programs\presupuestos-bc3'
 
 Write-Host "Instalando en $destino ..."
-$abiertos = Get-Process ppto-gui, ppto-mcp -ErrorAction SilentlyContinue
+# ppto-mcp no se cierra: lo usa Claude Desktop, que no lo vuelve a arrancar solo
+$abiertos = Get-Process ppto-gui -ErrorAction SilentlyContinue
 if ($abiertos) {
     $abiertos | Stop-Process -Force -ErrorAction SilentlyContinue
     # Windows tarda un momento en liberar los .exe después de cerrarlos
     $abiertos | Wait-Process -Timeout 15 -ErrorAction SilentlyContinue
 }
 New-Item -ItemType Directory -Force -Path $destino | Out-Null
+# Conectores apartados en actualizaciones anteriores (los que sigan en uso se quedan)
+Get-ChildItem $destino -Filter 'ppto-mcp.*.old' -ErrorAction SilentlyContinue |
+    Remove-Item -Force -ErrorAction SilentlyContinue
 foreach ($f in 'ppto-gui.exe', 'ppto-mcp.exe', 'ppto.exe', 'LEEME.txt') {
     $p = Join-Path $origen $f
     if (-not (Test-Path $p)) { continue }
     $copiado = $false
     for ($i = 1; $i -le 10 -and -not $copiado; $i++) {
+        $actual = Join-Path $destino $f
+        $apartado = $null
         try {
+            if ($f -eq 'ppto-mcp.exe' -and (Test-Path $actual)) {
+                # Windows deja renombrar un .exe en uso, pero no sobrescribirlo
+                $viejo = Join-Path $destino "ppto-mcp.$([guid]::NewGuid().ToString('N')).old"
+                Move-Item $actual $viejo -Force
+                $apartado = $viejo
+            }
             Copy-Item $p $destino -Force
             $copiado = $true
+            if ($apartado) { Remove-Item $apartado -Force -ErrorAction SilentlyContinue }
         } catch {
+            # Si la copia falla, se repone el conector anterior
+            if ($apartado) { Move-Item $apartado $actual -Force -ErrorAction SilentlyContinue }
             if ($i -eq 10) {
                 throw "No se puede sustituir ${f}: sigue abierto. Cierre Presupuestos BC3 y la app de Claude (icono junto al reloj > Salir) y vuelva a ejecutar instalar.bat."
             }
-            Get-Process ppto-gui, ppto-mcp -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+            Get-Process ppto-gui -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
             Start-Sleep -Seconds 2
         }
     }
@@ -96,7 +111,7 @@ foreach ($c in $carpetas) {
 if (-not $hecho) {
     Write-Host "No se ha encontrado Claude Desktop. El programa funciona igual; si lo instala después, vuelva a ejecutar instalar.bat."
 } else {
-    Write-Host "Cierre Claude Desktop del todo (icono junto al reloj > Salir) y ábralo de nuevo para que cargue «presupuestos»."
+    Write-Host "Cierre Claude Desktop del todo (icono junto al reloj > Salir) y ábralo de nuevo para que cargue la nueva versión de «presupuestos»."
 }
 Write-Host ""
 Write-Host "Listo. Abra «Presupuestos BC3» desde el escritorio."
