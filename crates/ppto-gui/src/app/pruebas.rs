@@ -4095,3 +4095,91 @@ fn juntar_varias_fuentes_en_una_obra_soltando_bc3_y_obras() {
     assert!(!app.anadir_obra(Path::new("plano.dwg")));
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+fn textos_pintados(out: &egui::FullOutput) -> Vec<String> {
+    out.shapes
+        .iter()
+        .filter_map(|s| match &s.shape {
+            egui::epaint::Shape::Text(t) => Some(t.galley.text().to_owned()),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn la_ficha_de_un_material_de_tarifa_ensena_pvp_y_descuento() {
+    let mut app = Aplicacion::sin_ventana();
+    let mat = app.p.conceptos["SR.M2"]
+        .descomposicion
+        .iter()
+        .map(|l| l.hijo.clone())
+        .find(|h| app.p.conceptos[h].naturaleza == Naturaleza::Material)
+        .expect("un material en SR.M2");
+    app.p.fijar_tarifa_grupo(&mat, "Acme", None, dec!(100)).unwrap();
+    app.p.fijar_descuento("Acme", dec!(50)).unwrap();
+    app.recalcular();
+    app.aplicar(vec![Accion::Seleccionar("SR.M2".into(), mat.clone())]);
+    let ctx = Context::default();
+    let mut textos = Vec::new();
+    for _ in 0..2 {
+        let mut acc = Vec::new();
+        let mut out = ctx.run_ui(RawInput::default(), |ui| {
+            egui::CentralPanel::default_margins().show(ui, |ui| app.pestana_partida(ui, &mut acc));
+        });
+        out.textures_delta.clear();
+        textos = textos_pintados(&out);
+        assert!(acc.is_empty());
+    }
+    assert!(textos.iter().any(|t| t == "PVP 100,00 € −"), "{textos:?}");
+    assert!(textos.iter().any(|t| t == "50"), "descuento editable");
+    assert!(textos.iter().any(|t| t == "% ACME ="), "clave del descuento a la vista");
+    assert_eq!(app.p.conceptos[&mat].precio, dec!(50));
+    // Cambiarlo (lo que manda la celda) recalcula el neto
+    app.aplicar(vec![Accion::Descuento("Acme".into(), vec![dec!(40), dec!(10)])]);
+    assert_eq!(app.p.conceptos[&mat].precio, dec!(54));
+}
+
+#[test]
+fn menu_de_clic_derecho_en_los_textos_copia_pega_y_selecciona() {
+    use super::menu_texto::{Orden, aplicar};
+    let ctx = Context::default();
+    let id = egui::Id::new("campo");
+    let mut texto = String::from("Suministro y colocación");
+    let pinta = |ev: Vec<egui::Event>, o: Option<Orden>, texto: &mut String| {
+        let mut out = ctx.run_ui(
+            RawInput {
+                events: ev,
+                ..Default::default()
+            },
+            |ui| {
+                ui.add(egui::TextEdit::multiline(texto).id(id));
+                if let Some(o) = o {
+                    aplicar(ui.ctx(), id, texto.chars().count(), o);
+                }
+            },
+        );
+        out.textures_delta.clear();
+        out
+    };
+    pinta(vec![], None, &mut texto);
+    // Seleccionar todo + Copiar: el campo recupera el foco y pide copiar al sistema
+    pinta(vec![], Some(Orden::Todo), &mut texto);
+    let out = pinta(vec![], Some(Orden::Copiar), &mut texto);
+    assert!(ctx.memory(|m| m.has_focus(id)));
+    let pide = |out: &egui::FullOutput, c: egui::ViewportCommand| {
+        out.viewport_output.values().any(|v| v.commands.contains(&c))
+    };
+    assert!(pide(&out, egui::ViewportCommand::RequestCopy));
+    // Lo que el sistema devuelve (Ctrl+C) copia la selección entera
+    let out = pinta(vec![egui::Event::Copy], None, &mut texto);
+    assert!(
+        out.platform_output
+            .commands
+            .contains(&egui::OutputCommand::CopyText("Suministro y colocación".into()))
+    );
+    // Pegar: pide pegar y lo pegado sustituye a la selección
+    let out = pinta(vec![], Some(Orden::Pegar), &mut texto);
+    assert!(pide(&out, egui::ViewportCommand::RequestPaste));
+    pinta(vec![egui::Event::Paste("Válvula".into())], None, &mut texto);
+    assert_eq!(texto, "Válvula");
+}

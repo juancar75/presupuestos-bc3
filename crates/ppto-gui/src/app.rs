@@ -25,6 +25,7 @@ mod inicio;
 mod legalizacion;
 mod lineas;
 mod memoria;
+mod menu_texto;
 mod menus;
 mod modelo;
 mod nuevo;

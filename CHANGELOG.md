@@ -5,6 +5,10 @@ versionado [semántico](https://semver.org/lang/es/).
 
 ## [Sin publicar]
 
+### Añadido
+- **Clic derecho en los textos** de la ficha (resumen, texto descriptivo y código): Cortar, Copiar, Pegar y Seleccionar todo, además de los atajos.
+- **Descuento en la ficha del material de tarifa**: «PVP − descuento % fabricante = neto», con el descuento editable allí mismo (vale para todo el fabricante o grupo).
+
 ## [0.1.0-alpha.97] - 2026-12-22
 
 ### Corregido

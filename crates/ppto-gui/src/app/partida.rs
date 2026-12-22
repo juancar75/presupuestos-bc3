@@ -126,10 +126,9 @@ impl Aplicacion {
             let mut resumen = c.resumen.clone();
             // Hasta el borde de la ventana
             let ancho = (ui.available_width() - 8.0).clamp(240.0, 1400.0);
-            if ui
-                .add(egui::TextEdit::singleline(&mut resumen).desired_width(ancho))
-                .changed()
-            {
+            let r = ui.add(egui::TextEdit::singleline(&mut resumen).desired_width(ancho));
+            super::menu_texto::menu_texto(&r, resumen.chars().count());
+            if r.changed() {
                 acciones.push(Accion::Resumen(c.codigo.clone(), resumen));
             }
         });
@@ -172,10 +171,12 @@ impl Aplicacion {
                     let mut texto = c.texto.clone().unwrap_or_default();
                     let r = ui.add(
                         egui::TextEdit::multiline(&mut texto)
+                            .id(egui::Id::new(("texto_descriptivo", &hijo)))
                             .desired_width(f32::INFINITY)
                             .desired_rows(3)
                             .hint_text("Descripción completa de la partida (texto largo)"),
                     );
+                    super::menu_texto::menu_texto(&r, texto.chars().count());
                     if r.changed() {
                         acciones.push(Accion::Texto(c.codigo.clone(), texto));
                     }
@@ -558,9 +559,23 @@ impl Aplicacion {
             } else if c.naturaleza.es_basico() {
                 ui.horizontal(|ui| {
                     ui.label("Precio del recurso:");
-                    if c.tarifa.is_some() {
-                        ui.label(eur(c.precio));
-                        ui.label(RichText::new("(de tarifa)").weak());
+                    if let Some(t) = &c.tarifa {
+                        // PVP de tarifa − descuento del fabricante (o grupo) = neto
+                        let k = self.p.clave_aplicada(t);
+                        let actual = self.p.texto_descuento(&k).replace('.', ",");
+                        ui.label(format!("PVP {} € −", num(t.pvp, dec.precio)));
+                        let shown = if actual.is_empty() { "0".to_owned() } else { actual };
+                        if let Some(txt) = self.edicion.texto(ui, &format!("dtof|{k}"), &shown, 70.0)
+                            && let Ok(v) = ppto_core::descuentos::leer_cadena(&txt)
+                        {
+                            acciones.push(Accion::Descuento(k.clone(), v));
+                        }
+                        ui.label(format!("% {k} ="))
+                            .on_hover_text(format!(
+                                "Descuento de {k}: cambia en todos los recursos de ese fabricante o grupo \
+                                 (también en Recursos → «Descuentos por fabricante»). Simple (50) o encadenado (40+8)."
+                            ));
+                        ui.label(RichText::new(eur(c.precio)).strong());
                     } else if let Some(v) =
                         self.edicion
                             .decimal(ui, &format!("pr|{hijo}"), c.precio, dec.precio, ANCHO_NUM)
@@ -1208,6 +1223,7 @@ pub(super) fn campo_codigo(ui: &mut Ui, codigo: &str, acciones: &mut Vec<Accion>
         .on_hover_text(
             "Código: escriba el nuevo y pulse Intro. Cambia en todo el presupuesto (Ctrl+Z deshace); Esc lo deja como estaba.",
         );
+    super::menu_texto::menu_texto(&t, cod.chars().count());
     if t.lost_focus() {
         let esc = ui.input(|i| i.key_pressed(egui::Key::Escape));
         let nuevo = cod.trim();
