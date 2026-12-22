@@ -11,6 +11,7 @@ Se instala en %LOCALAPPDATA%\Programs\presupuestos-bc3 (solo para su usuario).
 Sus obras y ajustes se guardan en %APPDATA%\presupuestos-bc3.
 
 ACTUALIZAR: descargue la nueva versión y vuelva a ejecutar instalar.bat. No se pierden obras ni ajustes.
+Si usa Claude Desktop, el conector sigue funcionando; reinícielo para cargar la versión nueva.
 
 CLAUDE (opcional)
 - El programa funciona sin Claude.
