@@ -5,6 +5,8 @@ versionado [semántico](https://semver.org/lang/es/).
 
 ## [Sin publicar]
 
+## [0.1.0-alpha.97] - 2026-12-22
+
 ### Corregido
 - **Actualizar ya no corta el conector de Claude**: el instalador cerraba `ppto-mcp.exe` y Claude Desktop se quedaba sin «presupuestos» hasta reiniciarlo. Ahora aparta el ejecutable en uso y copia el nuevo; el conector abierto sigue funcionando y la versión nueva se carga al reiniciar Claude Desktop.
 
