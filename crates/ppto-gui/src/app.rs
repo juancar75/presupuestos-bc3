@@ -433,6 +433,8 @@ pub struct Aplicacion {
     inicio: bool,
     /// Fichero soltado sobre la ventana a la espera de confirmar (hay cambios sin guardar).
     soltado_pendiente: Option<std::path::PathBuf>,
+    /// Obra o BC3 soltado sobre una obra con contenido: ¿añadir o abrir?
+    soltado_elegir: Option<std::path::PathBuf>,
     /// Biblioteca de precios para comparar con la obra al guardar y abrir (`None` en las pruebas).
     ruta_biblioteca: Option<std::path::PathBuf>,
     /// Pregunta pendiente obra ↔ biblioteca.
@@ -699,6 +701,7 @@ impl Aplicacion {
             es_ejemplo: false,
             inicio: false,
             soltado_pendiente: None,
+            soltado_elegir: None,
             ruta_biblioteca: None,
             sincro: None,
             docs: ofertas::CacheDocumentos::default(),
@@ -1146,6 +1149,7 @@ impl Aplicacion {
         self.pantalla_inicio(&ctx);
         self.recoger_soltados(&ctx);
         self.ventana_soltado(&ctx);
+        self.ventana_soltado_elegir(&ctx);
         self.ventana_ficha(&ctx);
         self.ventana_origen(&ctx, &mut acciones);
         self.ventana_informes(&ctx);

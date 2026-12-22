@@ -5,6 +5,9 @@ versionado [semántico](https://semver.org/lang/es/).
 
 ## [Sin publicar]
 
+### Añadido
+- **Juntar varias fuentes en una obra**: soltar un BC3 o una obra `.sqlite` sobre una obra abierta con contenido pregunta «Añadir a esta obra» o «Abrir como obra aparte»; también en Archivo → Importar. Los capítulos se añaden al final con las reglas de pegar entre obras (lo igual se reutiliza, lo que choca entra con código nuevo, los recursos usan los precios de esta obra) y cada añadido se deshace de una vez.
+
 ## [0.1.0-alpha.95] - 2026-12-20
 
 ### Cambiado
