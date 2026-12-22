@@ -3699,7 +3699,8 @@ fn abrir_obra_bc3_o_ciego_soltando_el_fichero() {
         app.ventana_soltado(&c);
     });
     s.textures_delta.clear();
-    assert!(app.soltado_pendiente.is_some());
+    // La obra abierta ya tiene contenido: primero pregunta si añadir o abrir
+    assert!(app.soltado_elegir.is_some());
     assert_eq!(app.p.nombre, "cambiada");
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -4020,4 +4021,77 @@ fn cabecera_con_pem_y_venta() {
         let mut out = ctx.run_ui(RawInput::default(), |ui| app.pantalla(ui));
         out.textures_delta.clear();
     }
+}
+
+#[test]
+fn juntar_varias_fuentes_en_una_obra_soltando_bc3_y_obras() {
+    use std::path::Path;
+    let dir = std::env::temp_dir().join(format!("ppto-anadir-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    // Fuente 1: un BC3 de otra obra (sintética)
+    let otra = ppto_core::ejemplos::aleatorio(7, false);
+    let pem_otra = Calculo::de(&otra).pem;
+    let bc3 = dir.join("fuente1.bc3");
+    std::fs::write(&bc3, ppto_bc3::exportar(&otra, &Default::default()).unwrap().bytes).unwrap();
+    // Fuente 2: una obra .sqlite (sintética)
+    let tercera = ppto_core::ejemplos::aleatorio(11, false);
+    let pem_tercera = Calculo::de(&tercera).pem;
+    let sqlite = dir.join("fuente2.sqlite");
+    {
+        let mut a = Almacen::abrir(&sqlite).unwrap();
+        let id = a.crear_presupuesto("Fuente 2").unwrap();
+        a.guardar_revision(id, "R1", "prueba", &tercera).unwrap();
+    }
+    // Obra propia abierta con contenido
+    let mut app = Aplicacion::sin_ventana();
+    app.es_ejemplo = false;
+    assert!(app.obra_con_contenido());
+    let pem = app.calc.pem;
+    let caps = app.p.conceptos[&app.p.raiz].descomposicion.len();
+    let n_otra = otra.conceptos[&otra.raiz].descomposicion.len();
+    let n_tercera = tercera.conceptos[&tercera.raiz].descomposicion.len();
+    // Soltar el BC3 pregunta; «Añadir» lo junta sin cerrar la obra
+    let ctx = Context::default();
+    let entrada = RawInput {
+        dropped_files: vec![std::sync::Arc::new(FicheroSoltado(bc3.clone()))],
+        ..Default::default()
+    };
+    let mut s = ctx.run_ui(entrada, |ui| {
+        let c = ui.ctx().clone();
+        app.recoger_soltados(&c);
+    });
+    s.textures_delta.clear();
+    assert_eq!(app.soltado_elegir.as_deref(), Some(bc3.as_path()));
+    assert!(app.soltado_pendiente.is_none());
+    app.soltado_elegir = None;
+    assert!(app.anadir_obra(&bc3));
+    assert_eq!(app.p.conceptos[&app.p.raiz].descomposicion.len(), caps + n_otra);
+    let pem1 = app.calc.pem;
+    assert!(pem1 > pem, "suma la otra obra");
+    // Y la obra .sqlite encima: tres fuentes en una
+    assert!(app.anadir_obra(&sqlite));
+    assert_eq!(
+        app.p.conceptos[&app.p.raiz].descomposicion.len(),
+        caps + n_otra + n_tercera
+    );
+    assert!(app.calc.pem > pem1);
+    // Con códigos distintos el PEM es la suma exacta
+    let mut sin_choques = true;
+    for c in otra.conceptos.keys().chain(tercera.conceptos.keys()) {
+        if ppto_core::ejemplos::suelo_radiante().conceptos.contains_key(c) && c != &otra.raiz {
+            sin_choques = false;
+        }
+    }
+    if sin_choques {
+        assert_eq!(app.calc.pem, pem + pem_otra + pem_tercera);
+    }
+    // Cada añadido se deshace de una vez
+    app.deshacer();
+    assert_eq!(app.calc.pem, pem1);
+    app.deshacer();
+    assert_eq!(app.calc.pem, pem);
+    // Un fichero que no es obra ni BC3 no se añade
+    assert!(!app.anadir_obra(Path::new("plano.dwg")));
+    let _ = std::fs::remove_dir_all(&dir);
 }

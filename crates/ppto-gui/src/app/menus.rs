@@ -375,6 +375,19 @@ impl Aplicacion {
                 ui.close();
                 self.dialogo_importar();
             }
+            if ui
+                .button("Añadir a esta obra (BC3 u obra)…")
+                .on_hover_text("Sus capítulos pasan al final de la obra abierta, sin cerrarla. También soltando el fichero sobre la ventana.")
+                .clicked()
+            {
+                ui.close();
+                if let Some(ruta) = rfd::FileDialog::new()
+                    .add_filter("BC3 u obra", &["bc3", "BC3", "sqlite", "db"])
+                    .pick_file()
+                {
+                    self.anadir_obra(&ruta);
+                }
+            }
             ui.separator();
             if ui
                 .button("Excel ciego…")
