@@ -16,6 +16,43 @@ const TIPOS_RECURSO: [Naturaleza; 5] = [
     Naturaleza::Otros,
 ];
 
+/// Desplegable «Coste … Venta …» de la ficha: se queda como lo deja el
+/// usuario en todas las partidas y al volver a abrir el programa.
+pub(super) struct DesplegableCoste {
+    pub abierto: bool,
+    /// `None` en las pruebas: no se escribe nada en el disco.
+    ruta: Option<PathBuf>,
+}
+
+impl DesplegableCoste {
+    pub fn sin_disco() -> Self {
+        Self {
+            abierto: true,
+            ruta: None,
+        }
+    }
+
+    pub fn en_disco() -> Self {
+        Self::en(super::pdf::carpeta_config().map(|c| c.join("desplegable-coste.txt")))
+    }
+
+    pub fn en(ruta: Option<PathBuf>) -> Self {
+        let guardado = ruta.as_ref().and_then(|r| std::fs::read_to_string(r).ok());
+        Self {
+            abierto: guardado.is_none_or(|t| t.trim() != "cerrado"),
+            ruta,
+        }
+    }
+
+    pub fn alternar(&mut self) {
+        self.abierto = !self.abierto;
+        if let Some(r) = &self.ruta {
+            let _ = r.parent().map(std::fs::create_dir_all);
+            let _ = std::fs::write(r, if self.abierto { "abierto" } else { "cerrado" });
+        }
+    }
+}
+
 impl Aplicacion {
     pub(super) fn pestana_partida(&mut self, ui: &mut Ui, acciones: &mut Vec<Accion>) {
         let Some((padre, hijo)) = self.sel.clone() else {
@@ -825,14 +862,16 @@ impl Aplicacion {
                 _ => otr += lv.importe,
             }
         }
-        egui::CollapsingHeader::new(RichText::new(format!(
+        let abierto = self.desplegable_coste.abierto;
+        let r = egui::CollapsingHeader::new(RichText::new(format!(
             "Coste {} €/{unidad}  →  Venta {} €/{unidad}   ·   Importe venta {} €",
             eur(coste),
             eur(v.venta),
             eur(imp(v.venta))
         )))
         .id_salt(("coste_venta", hijo))
-        .default_open(true)
+        .default_open(abierto)
+        .open(Some(abierto))
         .show(ui, |ui| {
             egui::Grid::new(("cv", hijo))
                 .striped(true)
@@ -967,6 +1006,10 @@ impl Aplicacion {
                 ui.label(texto);
             }
         });
+        if r.header_response.clicked() {
+            self.desplegable_coste.alternar();
+            ui.ctx().request_repaint();
+        }
     }
 
     /// Tabla de todas las partidas con su coste y su venta.

@@ -638,6 +638,15 @@ impl Aplicacion {
         let mut partidas: Vec<&String> = sel.iter().map(|(_, h)| h).collect();
         partidas.sort();
         partidas.dedup();
+        if ui
+            .button(format!("✨ Pedir propuesta a la IA ({} partidas)", partidas.len()))
+            .on_hover_text(super::asistente::AYUDA_PEDIR_PROPUESTA)
+            .clicked()
+        {
+            acciones.push(Accion::PedirPropuesta(partidas.iter().map(|h| (*h).clone()).collect()));
+            ui.close();
+        }
+        ui.separator();
         for (rotulo, f) in [
             (
                 "Excluir de la oferta",

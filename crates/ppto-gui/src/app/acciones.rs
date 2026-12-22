@@ -22,6 +22,7 @@ impl Aplicacion {
                             | Accion::ElegirArbol(..)
                             | Accion::DejarDeElegir
                             | Accion::PedirSustituir(_)
+                            | Accion::PedirPropuesta(_)
                     ) {
                         self.historial.grupo = None;
                     }
@@ -49,6 +50,10 @@ impl Aplicacion {
                 }
                 Accion::PedirSustituir(c) => {
                     self.sustituir = Some(sustituir::FormSustituir::new(c));
+                    continue;
+                }
+                Accion::PedirPropuesta(v) => {
+                    self.pedir_propuesta(&v);
                     continue;
                 }
                 Accion::Lote(_, v) => {

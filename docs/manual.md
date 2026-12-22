@@ -73,6 +73,8 @@ En las tablas, las celdas con recuadro se editan: escribe y pulsa Intro.
 
 **Cambiar códigos**: en la pestaña Partida, el código de arriba se escribe directamente (Intro para cambiarlo, Esc para dejarlo). También con clic derecho en un capítulo o una partida del árbol, o en una línea del descompuesto → «Código» → escribe el nuevo y «Cambiar». Cambia en todo el presupuesto (líneas, mediciones, contradictorios y certificaciones). Clic derecho en el nombre de la obra → **Renumerar capítulos** los deja en orden: C01, C02… y los subcapítulos C01.01, C01.02… (las partidas no cambian). Las dos cosas se deshacen con Ctrl+Z.
 
+**Desplegable «Coste … Venta …»** de la ficha: al cerrarlo o abrirlo en una partida, queda igual en todas y se recuerda al volver a abrir el programa.
+
 **Elegir varias partidas** en el árbol: Ctrl + clic añade o quita una; Mayús + clic elige el bloque desde la última, dentro del mismo capítulo (Esc deja de elegir). Clic derecho sobre una de ellas: cuánto suman, **Mover a…** o **Copiar a…** otro capítulo, excluir o quitar «excluida», marcar o quitar «incluida en otra», o quitarlas. Todo se hace de una vez y se deshace con un solo Ctrl+Z; si algo falla, no se cambia nada.
 
 **Sustituir en todo el presupuesto**: clic derecho en una línea del descompuesto (o en una partida del árbol) → «Sustituir … por…», y elija el recurso o la partida nueva (del mismo tipo). Se pone con la misma cantidad en todas las partidas donde estaba (si ya estaba, se suman las cantidades). Por ejemplo, cambiar un detector de una marca por el de otra en toda la obra.
@@ -242,6 +244,8 @@ Claude se conecta a la obra abierta en el programa y propone precios, pero nunca
 2. Pídele lo que necesites: «conéctate al presupuesto», «rellena los datos de la obra con sus documentos», «valora las partidas sin precio con la tarifa X», «propón los contradictorios». Antes de valorar mira los datos y los documentos de la obra (memoria, pliego: marcas, modelos, alcance) y hace la comprobación del apartado 4.
 3. Abre **Propuestas IA** en la barra: partida, descompuesto propuesto, precio antes y después, confianza y justificación.
 4. **Acepta** o **rechaza** cada una. Al aceptar se aplica y se puede deshacer.
+
+**Desde el árbol**: clic derecho en una partida (o en varias elegidas) → **✨ Pedir propuesta a la IA**. El encargo queda en el panel del asistente: en modo «Encargo por MCP», escriba en Claude Desktop «atiende el asistente»; en modo «Directo» se envía al momento con su clave de API (de pago). La propuesta sale en «Propuestas IA».
 
 **Tarifas**: Claude busca primero en la carpeta de tarifas y en la biblioteca; las propuestas llegan con PVP, fabricante, grupo y descuento, nunca con netos. Lo que estima sin fuente lo marca aparte.
 

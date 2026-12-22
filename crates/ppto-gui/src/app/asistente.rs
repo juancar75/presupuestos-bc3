@@ -242,7 +242,58 @@ fn nombre(ruta: &str) -> String {
         .unwrap_or_else(|| ruta.to_owned())
 }
 
+/// Texto emergente de «Pedir propuesta a la IA» en el árbol.
+pub(super) const AYUDA_PEDIR_PROPUESTA: &str = "Deja el encargo en el panel del asistente. El precio no cambia hasta que \
+acepte la propuesta en «Propuestas IA». En modo «Directo» usa su clave de API (de pago).";
+
+/// Encargo de propuesta para las partidas indicadas (lo que no sea una partida
+/// de la obra se omite). `None` si no queda ninguna.
+fn encargo_propuesta(p: &ppto_core::Presupuesto, codigos: &[String]) -> Option<String> {
+    let lista: Vec<String> = codigos
+        .iter()
+        .filter_map(|c| p.conceptos.get(c))
+        .filter(|c| c.naturaleza == ppto_core::Naturaleza::Partida)
+        .map(|c| format!("- {} · {}", c.codigo, c.resumen))
+        .collect();
+    if lista.is_empty() {
+        return None;
+    }
+    Some(format!(
+        "Haz una propuesta de precio para estas partidas, y solo para estas:\n{}\n\
+         Lee cada una con ver_concepto, consulta antes buscar_biblioteca y buscar_tarifas, y propón su \
+         descompuesto con proponer (o proponer_lote si son varias), con la justificación de cada precio.",
+        lista.join("\n")
+    ))
+}
+
 impl Aplicacion {
+    /// Deja en el panel del asistente el encargo de proponer precio a estas
+    /// partidas, sin tocar lo que el usuario tenga a medio escribir.
+    pub(super) fn pedir_propuesta(&mut self, codigos: &[String]) {
+        let Some(encargo) = encargo_propuesta(&self.p, codigos) else {
+            self.error("Elija una partida para pedir la propuesta.");
+            return;
+        };
+        let ocupado = self.asistente.trabajo.is_some();
+        let borrador = std::mem::replace(&mut self.asistente.entrada, encargo);
+        let adjuntos = std::mem::take(&mut self.asistente.adjuntos);
+        self.asistente.abierto = true;
+        let r = self.asistente.enviar(&self.p);
+        self.asistente.entrada = borrador;
+        self.asistente.adjuntos = adjuntos;
+        match r {
+            Err(e) => self.error(e),
+            Ok(()) if self.asistente.ajustes.modo == Modo::Encargo => self.info(
+                "Encargo dejado en el panel del asistente. En Claude Desktop pídale «atiende el asistente»; \
+                 la propuesta saldrá en «Propuestas IA».",
+            ),
+            Ok(()) if ocupado => self.info(
+                "Encargo en espera: la IA está con otra consulta. Si al terminar sigue pendiente, pulse «Reintentar».",
+            ),
+            Ok(()) => self.info("Encargo enviado a la IA; la propuesta saldrá en «Propuestas IA»."),
+        }
+    }
+
     /// Panel lateral derecho. Se llama antes del panel central.
     pub(super) fn panel_asistente(&mut self, ui: &mut Ui) {
         if !self.asistente.abierto {

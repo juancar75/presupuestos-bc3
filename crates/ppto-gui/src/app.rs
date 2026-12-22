@@ -99,6 +99,9 @@ enum Accion {
     Lote(String, Vec<Accion>),
     /// Abrir la ventana para sustituir un concepto en todo el presupuesto.
     PedirSustituir(String),
+    /// Encargar a la IA, en el panel del asistente, una propuesta de precio
+    /// para estas partidas. No cambia el presupuesto.
+    PedirPropuesta(Vec<String>),
     /// Pedidos del cliente con sus certificaciones a origen y facturas.
     PedidosCliente(Vec<ppto_core::pedido_cliente::PedidoCliente>),
     /// Sustituir (viejo, nuevo) en todas las partidas.
@@ -475,6 +478,8 @@ pub struct Aplicacion {
     enlace: propuestas::Enlace,
     /// Panel del asistente (conversación con la IA por obra).
     asistente: asistente::PanelAsistente,
+    /// «Coste … Venta …» de la ficha, abierto o cerrado en todas las partidas.
+    desplegable_coste: partida::DesplegableCoste,
 }
 
 /// Deshacer / rehacer: copias completas del presupuesto antes de cada cambio.
@@ -578,6 +583,7 @@ impl Aplicacion {
         let mut app = Self::sin_ventana();
         app.enlace = propuestas::Enlace::en_disco();
         app.asistente = asistente::PanelAsistente::en_disco();
+        app.desplegable_coste = partida::DesplegableCoste::en_disco();
         app.recuperacion = recuperacion::Recuperacion::en_disco();
         app.recientes = recientes::Recientes::en_disco();
         app.ruta_biblioteca = ppto_biblioteca::ruta();
@@ -711,6 +717,7 @@ impl Aplicacion {
             notas_revision: Vec::new(),
             enlace: propuestas::Enlace::sin_disco(),
             asistente: asistente::PanelAsistente::sin_disco(),
+            desplegable_coste: partida::DesplegableCoste::sin_disco(),
         };
         app.recalcular();
         app
@@ -1219,6 +1226,14 @@ fn trasladar_lineas(origen: &str, lineas: &[String], destino: &str, antes: Optio
 /// Opciones comunes a cualquier línea del árbol.
 fn menu_linea(ui: &mut Ui, padre: &str, hijo: &str, es_capitulo: bool, acciones: &mut Vec<Accion>) {
     if !es_capitulo {
+        if ui
+            .button("✨ Pedir propuesta a la IA")
+            .on_hover_text(asistente::AYUDA_PEDIR_PROPUESTA)
+            .clicked()
+        {
+            acciones.push(Accion::PedirPropuesta(vec![hijo.to_owned()]));
+        }
+        ui.separator();
         if ui
             .button("Insertar partida aquí   F5")
             .on_hover_text("Partida nueva encima de esta")

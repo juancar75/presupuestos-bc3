@@ -5,6 +5,12 @@ versionado [semántico](https://semver.org/lang/es/).
 
 ## [Sin publicar]
 
+### Añadido
+- **Pedir propuesta a la IA con el clic derecho**: en una partida del árbol (o en varias elegidas) deja el encargo en el panel del asistente con sus códigos. En modo «Encargo por MCP» se atiende diciendo «atiende el asistente» en Claude Desktop; en modo «Directo» se envía al momento. El precio no cambia hasta aceptar la propuesta.
+
+### Cambiado
+- **El desplegable «Coste … Venta …» de la ficha se queda como lo deje**: al cerrarlo o abrirlo en una partida, queda igual en todas y al volver a abrir el programa.
+
 ## [0.1.0-alpha.96] - 2026-12-22
 
 ### Añadido

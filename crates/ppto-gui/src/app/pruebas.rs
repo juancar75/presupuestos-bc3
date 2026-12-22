@@ -1065,6 +1065,92 @@ fn panel_del_asistente_en_modo_encargo() {
 }
 
 #[test]
+fn pedir_propuesta_deja_el_encargo_sin_tocar_la_obra() {
+    let mut app = Aplicacion::sin_ventana();
+    let p = app.p.clone();
+    let deshacer = app.historial.deshacer.len();
+    // Lo que se está escribiendo en el panel no se pierde ni se envía
+    app.asistente.entrada = "a medio escribir".into();
+    app.asistente.adjuntos = vec!["C:/ofertas/koolair.pdf".into()];
+    app.aplicar(vec![Accion::PedirPropuesta(vec!["SR.M2".into(), "SR.COL8".into()])]);
+    assert!(app.asistente.abierto);
+    assert_eq!(app.asistente.entrada, "a medio escribir");
+    assert_eq!(app.asistente.adjuntos, ["C:/ofertas/koolair.pdf"]);
+    let obra = ppto_propuestas::clave(&app.p);
+    let m = app.asistente.mensajes(&obra);
+    assert_eq!(m.len(), 1);
+    assert!(!m[0].atendido && m[0].adjuntos.is_empty());
+    assert!(m[0].texto.contains("- SR.M2 · ") && m[0].texto.contains("- SR.COL8 · "));
+    // Ni el presupuesto ni el historial cambian
+    assert_eq!(app.p, p);
+    assert_eq!(app.historial.deshacer.len(), deshacer);
+    // Un capítulo o un código que no existe no dejan encargo
+    app.aplicar(vec![Accion::PedirPropuesta(vec!["C01".into(), "NO.EXISTE".into()])]);
+    assert_eq!(app.asistente.mensajes(&obra).len(), 1);
+    assert!(app.mensaje.as_ref().is_some_and(|(_, error)| *error));
+}
+
+/// Un clic en «Coste … Venta …» lo cierra también en las demás partidas.
+#[test]
+fn el_desplegable_de_coste_queda_igual_en_todas_las_partidas() {
+    use eframe::egui::{Event, PointerButton, Pos2};
+    fn pintar(app: &mut Aplicacion, ctx: &Context, events: Vec<Event>) -> Vec<(String, Pos2)> {
+        let entrada = RawInput {
+            events,
+            screen_rect: Some(egui::Rect::from_min_size(Pos2::ZERO, egui::vec2(1400.0, 1000.0))),
+            ..Default::default()
+        };
+        let mut acciones = Vec::new();
+        let mut out = ctx.run_ui(entrada, |ui| app.pestana_partida(ui, &mut acciones));
+        out.textures_delta.clear();
+        out.shapes
+            .iter()
+            .filter_map(|s| match &s.shape {
+                egui::epaint::Shape::Text(t) => Some((t.galley.text().to_owned(), t.pos)),
+                _ => None,
+            })
+            .collect()
+    }
+    let abierto = |v: &[(String, Pos2)]| v.iter().any(|(t, _)| t == "Coste directo");
+    let mut app = Aplicacion::sin_ventana();
+    app.sel = Some(("C01".into(), "SR.M2".into()));
+    let ctx = Context::default();
+    pintar(&mut app, &ctx, vec![]);
+    let v = pintar(&mut app, &ctx, vec![]);
+    assert!(abierto(&v));
+    let cabecera = v.iter().find(|(t, _)| t.contains("Importe venta")).unwrap().1;
+    let pos = cabecera + egui::vec2(10.0, 6.0);
+    let boton = |pressed| Event::PointerButton {
+        pos,
+        button: PointerButton::Primary,
+        pressed,
+        modifiers: Default::default(),
+    };
+    pintar(&mut app, &ctx, vec![Event::PointerMoved(pos)]);
+    pintar(&mut app, &ctx, vec![boton(true)]);
+    pintar(&mut app, &ctx, vec![boton(false)]);
+    assert!(!app.desplegable_coste.abierto);
+    app.sel = Some(("C01".into(), "SR.COL8".into()));
+    pintar(&mut app, &ctx, vec![]);
+    assert!(!abierto(&pintar(&mut app, &ctx, vec![])));
+}
+
+#[test]
+fn el_desplegable_de_coste_se_recuerda_al_reabrir() {
+    let dir = std::env::temp_dir().join(format!("gui-desplegable-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let ruta = Some(dir.join("desplegable-coste.txt"));
+    let mut d = partida::DesplegableCoste::en(ruta.clone());
+    assert!(d.abierto, "sin fichero, abierto");
+    d.alternar();
+    let mut d = partida::DesplegableCoste::en(ruta.clone());
+    assert!(!d.abierto);
+    d.alternar();
+    assert!(partida::DesplegableCoste::en(ruta).abierto);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn panel_del_asistente_con_varias_ias() {
     let mut app = Aplicacion::sin_ventana();
     app.asistente.abierto = true;
@@ -3993,6 +4079,7 @@ fn el_menu_de_una_partida_en_el_arbol_trae_codigo() {
     }
     assert!(textos.iter().any(|t| t == "Código:"), "{textos:?}");
     assert!(textos.iter().any(|t| t == "Cambiar"), "{textos:?}");
+    assert!(textos.iter().any(|t| t.contains("Pedir propuesta a la IA")), "{textos:?}");
     assert!(acciones.is_empty());
 }
 
