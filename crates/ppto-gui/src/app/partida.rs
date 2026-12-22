@@ -165,7 +165,7 @@ impl Aplicacion {
 
         egui::ScrollArea::vertical().show(ui, |ui| {
             egui::CollapsingHeader::new(RichText::new("Texto descriptivo").strong())
-                .id_salt(("texto", &hijo))
+                .id_salt("persiana_texto")
                 .default_open(true)
                 .show(ui, |ui| {
                     let mut texto = c.texto.clone().unwrap_or_default();
@@ -846,7 +846,7 @@ impl Aplicacion {
             eur(v.venta),
             eur(imp(v.venta))
         )))
-        .id_salt(("coste_venta", hijo))
+        .id_salt("persiana_coste_venta")
         .default_open(true)
         .show(ui, |ui| {
             egui::Grid::new(("cv", hijo))

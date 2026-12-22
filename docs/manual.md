@@ -71,6 +71,8 @@ A la izquierda, el árbol de capítulos y partidas; a la derecha, las pestañas 
 
 En las tablas, las celdas con recuadro se editan: escribe y pulsa Intro.
 
+**Persianas de la ficha**: «Coste → Venta», «Texto descriptivo» y «Parecidas en obras anteriores» se quedan abiertas o recogidas al pasar a otra partida (recoja las que no use para ver más descompuesto).
+
 **Copiar y pegar textos**: en el resumen, el texto descriptivo y el código de la partida funcionan Ctrl+C, Ctrl+X, Ctrl+V y Ctrl+A, y también el **clic derecho** → Cortar, Copiar, Pegar o Seleccionar todo.
 
 **Descuento de un material de tarifa**: al abrir el material (doble clic en su línea del descompuesto) se ve «PVP … € − [descuento] % FABRICANTE = neto». El descuento se cambia ahí mismo (simple, 50, o encadenado, 40+8) y vale para todos los recursos de ese fabricante o grupo; es el mismo que en Recursos → «Descuentos por fabricante». En la línea del descompuesto se ve debajo del resumen.

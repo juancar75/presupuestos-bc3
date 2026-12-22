@@ -4183,3 +4183,91 @@ fn menu_de_clic_derecho_en_los_textos_copia_pega_y_selecciona() {
     pinta(vec![egui::Event::Paste("Válvula".into())], None, &mut texto);
     assert_eq!(texto, "Válvula");
 }
+
+#[test]
+fn las_persianas_de_la_ficha_se_recuerdan_al_cambiar_de_partida() {
+    let mut app = Aplicacion::sin_ventana();
+    let partidas: Vec<(String, String)> = app.orden_partidas().into_iter().take(2).collect();
+    assert_eq!(partidas.len(), 2);
+    let ctx = Context::default();
+    let pinta = |app: &mut Aplicacion, ev: Vec<egui::Event>| {
+        let mut acc = Vec::new();
+        let mut out = ctx.run_ui(
+            RawInput {
+                events: ev,
+                ..Default::default()
+            },
+            |ui| {
+                egui::CentralPanel::default_margins().show(ui, |ui| app.pestana_partida(ui, &mut acc));
+            },
+        );
+        out.textures_delta.clear();
+        out
+    };
+    let pos = |out: &egui::FullOutput, empieza: &str| {
+        out.shapes.iter().find_map(|s| match &s.shape {
+            egui::epaint::Shape::Text(t) if t.galley.text().starts_with(empieza) => {
+                Some(t.pos + t.galley.rect.center().to_vec2())
+            }
+            _ => None,
+        })
+    };
+    let clic = |p: egui::Pos2| {
+        vec![
+            egui::Event::PointerMoved(p),
+            egui::Event::PointerButton {
+                pos: p,
+                button: egui::PointerButton::Primary,
+                pressed: true,
+                modifiers: Default::default(),
+            },
+            egui::Event::PointerButton {
+                pos: p,
+                button: egui::PointerButton::Primary,
+                pressed: false,
+                modifiers: Default::default(),
+            },
+        ]
+    };
+    app.aplicar(vec![Accion::Seleccionar(partidas[0].0.clone(), partidas[0].1.clone())]);
+    pinta(&mut app, vec![]);
+    let out = pinta(&mut app, vec![]);
+    assert!(pos(&out, "Coste directo").is_some(), "abierta al principio");
+    assert!(pos(&out, "Precio descompuesto").is_some());
+    // Cerrar «Coste → Venta» y «Texto descriptivo»
+    let p = pos(&out, "Coste ").unwrap();
+    pinta(&mut app, clic(p));
+    for _ in 0..30 {
+        pinta(&mut app, vec![]); // animación
+    }
+    let out = pinta(&mut app, vec![]);
+    let p = pos(&out, "Texto descriptivo").unwrap();
+    pinta(&mut app, clic(p));
+    for _ in 0..30 {
+        pinta(&mut app, vec![]); // animación
+    }
+    // Otra partida: siguen cerradas
+    app.aplicar(vec![Accion::Seleccionar(partidas[1].0.clone(), partidas[1].1.clone())]);
+    for _ in 0..5 {
+        pinta(&mut app, vec![]);
+    }
+    let out = pinta(&mut app, vec![]);
+    assert!(pos(&out, "Coste directo").is_none(), "coste y venta sigue recogida");
+    let texto = app.p.conceptos[&partidas[1].1].texto.clone().unwrap_or_default();
+    let hay_texto = |out: &egui::FullOutput| {
+        out.shapes.iter().any(|s| {
+            matches!(&s.shape,
+            egui::epaint::Shape::Text(t) if !texto.is_empty() && t.galley.text() == texto)
+        })
+    };
+    assert!(!hay_texto(&out), "texto sigue recogido");
+    assert!(pos(&out, "Texto descriptivo").is_some());
+    // Al abrirla de nuevo se ve el texto
+    let p = pos(&out, "Texto descriptivo").unwrap();
+    pinta(&mut app, clic(p));
+    for _ in 0..30 {
+        pinta(&mut app, vec![]);
+    }
+    let out = pinta(&mut app, vec![]);
+    assert!(hay_texto(&out), "abierta enseña el texto");
+}

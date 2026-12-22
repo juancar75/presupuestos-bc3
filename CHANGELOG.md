@@ -5,6 +5,9 @@ versionado [semántico](https://semver.org/lang/es/).
 
 ## [Sin publicar]
 
+### Cambiado
+- **Las persianas de la ficha se recuerdan** al pasar de una partida a otra: «Coste → Venta», «Texto descriptivo» y «Parecidas en obras anteriores» siguen abiertas o recogidas como se dejaron.
+
 ### Añadido
 - **Clic derecho en los textos** de la ficha (resumen, texto descriptivo y código): Cortar, Copiar, Pegar y Seleccionar todo, además de los atajos.
 - **Descuento en la ficha del material de tarifa**: «PVP − descuento % fabricante = neto», con el descuento editable allí mismo (vale para todo el fabricante o grupo).

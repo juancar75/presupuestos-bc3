@@ -77,7 +77,7 @@ impl Aplicacion {
         }
         let sin_descomponer = c.descomposicion.is_empty();
         egui::CollapsingHeader::new(RichText::new("🧠 Parecidas en obras anteriores").strong())
-            .id_salt(("memoria", &c.codigo))
+            .id_salt("persiana_memoria")
             .default_open(sin_descomponer)
             .show(ui, |ui| {
                 self.linea_significado(ui);
