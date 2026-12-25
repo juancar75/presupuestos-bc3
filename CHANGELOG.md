@@ -5,6 +5,8 @@ versionado [semántico](https://semver.org/lang/es/).
 
 ## [Sin publicar]
 
+## [0.1.0-alpha.98] - 2026-12-25
+
 ### Cambiado
 - **Las persianas de la ficha se recuerdan** al pasar de una partida a otra: «Coste → Venta», «Texto descriptivo» y «Parecidas en obras anteriores» siguen abiertas o recogidas como se dejaron.
 
