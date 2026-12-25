@@ -4095,3 +4095,179 @@ fn juntar_varias_fuentes_en_una_obra_soltando_bc3_y_obras() {
     assert!(!app.anadir_obra(Path::new("plano.dwg")));
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+fn textos_pintados(out: &egui::FullOutput) -> Vec<String> {
+    out.shapes
+        .iter()
+        .filter_map(|s| match &s.shape {
+            egui::epaint::Shape::Text(t) => Some(t.galley.text().to_owned()),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn la_ficha_de_un_material_de_tarifa_ensena_pvp_y_descuento() {
+    let mut app = Aplicacion::sin_ventana();
+    let mat = app.p.conceptos["SR.M2"]
+        .descomposicion
+        .iter()
+        .map(|l| l.hijo.clone())
+        .find(|h| app.p.conceptos[h].naturaleza == Naturaleza::Material)
+        .expect("un material en SR.M2");
+    app.p.fijar_tarifa_grupo(&mat, "Acme", None, dec!(100)).unwrap();
+    app.p.fijar_descuento("Acme", dec!(50)).unwrap();
+    app.recalcular();
+    app.aplicar(vec![Accion::Seleccionar("SR.M2".into(), mat.clone())]);
+    let ctx = Context::default();
+    let mut textos = Vec::new();
+    for _ in 0..2 {
+        let mut acc = Vec::new();
+        let mut out = ctx.run_ui(RawInput::default(), |ui| {
+            egui::CentralPanel::default_margins().show(ui, |ui| app.pestana_partida(ui, &mut acc));
+        });
+        out.textures_delta.clear();
+        textos = textos_pintados(&out);
+        assert!(acc.is_empty());
+    }
+    assert!(textos.iter().any(|t| t == "PVP 100,00 € −"), "{textos:?}");
+    assert!(textos.iter().any(|t| t == "50"), "descuento editable");
+    assert!(textos.iter().any(|t| t == "% ACME ="), "clave del descuento a la vista");
+    assert_eq!(app.p.conceptos[&mat].precio, dec!(50));
+    // Cambiarlo (lo que manda la celda) recalcula el neto
+    app.aplicar(vec![Accion::Descuento("Acme".into(), vec![dec!(40), dec!(10)])]);
+    assert_eq!(app.p.conceptos[&mat].precio, dec!(54));
+}
+
+#[test]
+fn menu_de_clic_derecho_en_los_textos_copia_pega_y_selecciona() {
+    use super::menu_texto::{Orden, aplicar};
+    let ctx = Context::default();
+    let id = egui::Id::new("campo");
+    let mut texto = String::from("Suministro y colocación");
+    let pinta = |ev: Vec<egui::Event>, o: Option<Orden>, texto: &mut String| {
+        let mut out = ctx.run_ui(
+            RawInput {
+                events: ev,
+                ..Default::default()
+            },
+            |ui| {
+                ui.add(egui::TextEdit::multiline(texto).id(id));
+                if let Some(o) = o {
+                    aplicar(ui.ctx(), id, texto.chars().count(), o);
+                }
+            },
+        );
+        out.textures_delta.clear();
+        out
+    };
+    pinta(vec![], None, &mut texto);
+    // Seleccionar todo + Copiar: el campo recupera el foco y pide copiar al sistema
+    pinta(vec![], Some(Orden::Todo), &mut texto);
+    let out = pinta(vec![], Some(Orden::Copiar), &mut texto);
+    assert!(ctx.memory(|m| m.has_focus(id)));
+    let pide = |out: &egui::FullOutput, c: egui::ViewportCommand| {
+        out.viewport_output.values().any(|v| v.commands.contains(&c))
+    };
+    assert!(pide(&out, egui::ViewportCommand::RequestCopy));
+    // Lo que el sistema devuelve (Ctrl+C) copia la selección entera
+    let out = pinta(vec![egui::Event::Copy], None, &mut texto);
+    assert!(
+        out.platform_output
+            .commands
+            .contains(&egui::OutputCommand::CopyText("Suministro y colocación".into()))
+    );
+    // Pegar: pide pegar y lo pegado sustituye a la selección
+    let out = pinta(vec![], Some(Orden::Pegar), &mut texto);
+    assert!(pide(&out, egui::ViewportCommand::RequestPaste));
+    pinta(vec![egui::Event::Paste("Válvula".into())], None, &mut texto);
+    assert_eq!(texto, "Válvula");
+}
+
+#[test]
+fn las_persianas_de_la_ficha_se_recuerdan_al_cambiar_de_partida() {
+    let mut app = Aplicacion::sin_ventana();
+    let partidas: Vec<(String, String)> = app.orden_partidas().into_iter().take(2).collect();
+    assert_eq!(partidas.len(), 2);
+    let ctx = Context::default();
+    let pinta = |app: &mut Aplicacion, ev: Vec<egui::Event>| {
+        let mut acc = Vec::new();
+        let mut out = ctx.run_ui(
+            RawInput {
+                events: ev,
+                ..Default::default()
+            },
+            |ui| {
+                egui::CentralPanel::default_margins().show(ui, |ui| app.pestana_partida(ui, &mut acc));
+            },
+        );
+        out.textures_delta.clear();
+        out
+    };
+    let pos = |out: &egui::FullOutput, empieza: &str| {
+        out.shapes.iter().find_map(|s| match &s.shape {
+            egui::epaint::Shape::Text(t) if t.galley.text().starts_with(empieza) => {
+                Some(t.pos + t.galley.rect.center().to_vec2())
+            }
+            _ => None,
+        })
+    };
+    let clic = |p: egui::Pos2| {
+        vec![
+            egui::Event::PointerMoved(p),
+            egui::Event::PointerButton {
+                pos: p,
+                button: egui::PointerButton::Primary,
+                pressed: true,
+                modifiers: Default::default(),
+            },
+            egui::Event::PointerButton {
+                pos: p,
+                button: egui::PointerButton::Primary,
+                pressed: false,
+                modifiers: Default::default(),
+            },
+        ]
+    };
+    app.aplicar(vec![Accion::Seleccionar(partidas[0].0.clone(), partidas[0].1.clone())]);
+    pinta(&mut app, vec![]);
+    let out = pinta(&mut app, vec![]);
+    assert!(pos(&out, "Coste directo").is_some(), "abierta al principio");
+    assert!(pos(&out, "Precio descompuesto").is_some());
+    // Cerrar «Coste → Venta» y «Texto descriptivo»
+    let p = pos(&out, "Coste ").unwrap();
+    pinta(&mut app, clic(p));
+    for _ in 0..30 {
+        pinta(&mut app, vec![]); // animación
+    }
+    let out = pinta(&mut app, vec![]);
+    let p = pos(&out, "Texto descriptivo").unwrap();
+    pinta(&mut app, clic(p));
+    for _ in 0..30 {
+        pinta(&mut app, vec![]); // animación
+    }
+    // Otra partida: siguen cerradas
+    app.aplicar(vec![Accion::Seleccionar(partidas[1].0.clone(), partidas[1].1.clone())]);
+    for _ in 0..5 {
+        pinta(&mut app, vec![]);
+    }
+    let out = pinta(&mut app, vec![]);
+    assert!(pos(&out, "Coste directo").is_none(), "coste y venta sigue recogida");
+    let texto = app.p.conceptos[&partidas[1].1].texto.clone().unwrap_or_default();
+    let hay_texto = |out: &egui::FullOutput| {
+        out.shapes.iter().any(|s| {
+            matches!(&s.shape,
+            egui::epaint::Shape::Text(t) if !texto.is_empty() && t.galley.text() == texto)
+        })
+    };
+    assert!(!hay_texto(&out), "texto sigue recogido");
+    assert!(pos(&out, "Texto descriptivo").is_some());
+    // Al abrirla de nuevo se ve el texto
+    let p = pos(&out, "Texto descriptivo").unwrap();
+    pinta(&mut app, clic(p));
+    for _ in 0..30 {
+        pinta(&mut app, vec![]);
+    }
+    let out = pinta(&mut app, vec![]);
+    assert!(hay_texto(&out), "abierta enseña el texto");
+}
