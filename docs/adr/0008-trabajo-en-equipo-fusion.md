@@ -38,5 +38,4 @@ puedan tocar todo**.
 
 ## Consecuencias
 
-- Al juntar se limpia el «deshacer» anterior solo si se cambia la pantalla.
 - Cada fusión queda en la auditoría de la revisión («juntar»).
