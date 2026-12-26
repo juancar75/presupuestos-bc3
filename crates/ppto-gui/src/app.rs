@@ -19,6 +19,7 @@ mod comprobar;
 mod correo;
 mod dificultad;
 mod emparejar;
+mod equipo;
 mod ficha;
 mod informes;
 mod inicio;
@@ -463,6 +464,10 @@ pub struct Aplicacion {
     cerrar_en: String,
     /// Aviso «obra abierta» propio y momento del último latido.
     aviso_abierta: Option<(ppto_db::bloqueo::Aviso, f64)>,
+    /// Cambios de compañeros juntados al guardar, para elegir conflictos.
+    juntado: Option<equipo::Juntado>,
+    /// Última revisión de otro de la que ya se avisó.
+    avisada_rev: i64,
     /// Obra que otro tiene abierta: preguntar antes de abrirla.
     confirmar_abrir: Option<(PathBuf, ppto_db::bloqueo::Ocupante)>,
     /// Si los documentos de las ofertas siguen donde se vincularon.
@@ -695,6 +700,8 @@ impl Aplicacion {
             fecha_contrato: ppto_pdf::fecha_hoy(),
             cerrar_en: String::new(),
             aviso_abierta: None,
+            juntado: None,
+            avisada_rev: 0,
             confirmar_abrir: None,
             f5: std::cell::RefCell::new(None),
             recuperacion: recuperacion::Recuperacion::default(),
@@ -1161,6 +1168,7 @@ impl Aplicacion {
         self.ventana_contratar(&ctx);
         self.aviso_obra_abierta(&ctx);
         self.ventana_confirmar_abrir(&ctx);
+        self.ventana_juntado(&ctx);
         self.ventana_comparar(&ctx, &mut acciones);
         self.ventana_legalizacion(&ctx);
         self.ventana_propuestas(&ctx, &mut acciones);

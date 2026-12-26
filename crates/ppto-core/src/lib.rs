@@ -34,6 +34,7 @@ pub mod explosion;
 pub mod ficha;
 pub mod formato;
 pub mod fragmento;
+pub mod fusion;
 pub mod medicion;
 pub mod pedido_cliente;
 pub mod pedidos;
