@@ -4271,3 +4271,76 @@ fn las_persianas_de_la_ficha_se_recuerdan_al_cambiar_de_partida() {
     let out = pinta(&mut app, vec![]);
     assert!(hay_texto(&out), "abierta enseña el texto");
 }
+
+#[test]
+fn dos_tecnicos_en_la_misma_obra_se_juntan_al_guardar() {
+    let dir = std::env::temp_dir().join(format!("ppto-equipo-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let ruta = dir.join("obra.sqlite");
+    {
+        let mut a = Almacen::abrir(&ruta).unwrap();
+        let id = a.crear_presupuesto("Obra de equipo").unwrap();
+        a.guardar_revision(id, "R1", "jefe", &ppto_core::ejemplos::suelo_radiante())
+            .unwrap();
+    }
+    let mut ana = Aplicacion::sin_ventana();
+    let mut luis = Aplicacion::sin_ventana();
+    ana.abrir_sin_preguntar(ruta.clone());
+    luis.abrir_sin_preguntar(ruta.clone());
+    let mat = ana
+        .p
+        .conceptos
+        .values()
+        .find(|c| c.naturaleza == Naturaleza::Material && c.descomposicion.is_empty())
+        .unwrap()
+        .codigo
+        .clone();
+    let partida = "SR.M2".to_owned();
+    // Ana cambia un precio y guarda primero
+    ana.aplicar(vec![Accion::Precio(mat.clone(), dec!(77))]);
+    ana.guardar(false);
+    assert!(ana.juntado.is_none(), "nadie había guardado antes");
+    // Luis cambia el texto de una partida y guarda después: se junta
+    luis.aplicar(vec![Accion::Texto(partida.clone(), "Texto de Luis".into())]);
+    luis.guardar(false);
+    let j = luis.juntado.clone().expect("se juntan los cambios de Ana");
+    assert!(j.conflictos.is_empty());
+    assert_eq!(luis.p.conceptos[&mat].precio, dec!(77), "Luis ve el precio de Ana");
+    assert_eq!(luis.p.conceptos[&partida].texto.as_deref(), Some("Texto de Luis"));
+    // Lo guardado (R3) lleva las dos cosas
+    let a = Almacen::abrir(&ruta).unwrap();
+    let revs = a.listar_revisiones().unwrap();
+    assert_eq!(revs.len(), 3);
+    let r3 = a.cargar_revision(revs.last().unwrap().id).unwrap();
+    assert_eq!(r3.conceptos[&mat].precio, dec!(77));
+    assert_eq!(r3.conceptos[&partida].texto.as_deref(), Some("Texto de Luis"));
+    drop(a);
+    // Ana, que no sabe de R3, cambia el mismo precio que... nadie: sin conflicto.
+    // Ahora los dos cambian el mismo precio distinto
+    luis.juntado = None;
+    ana.aplicar(vec![Accion::Precio(mat.clone(), dec!(80))]);
+    luis.aplicar(vec![Accion::Precio(mat.clone(), dec!(81))]);
+    luis.guardar(false);
+    assert!(luis.juntado.is_none(), "Luis tenía la última");
+    ana.guardar(false);
+    let j = ana.juntado.clone().expect("Ana junta lo de Luis");
+    assert_eq!(j.conflictos.len(), 1);
+    assert_eq!(ana.p.conceptos[&mat].precio, dec!(80), "se queda lo de Ana");
+    assert_eq!(
+        ana.p.conceptos[&partida].texto.as_deref(),
+        Some("Texto de Luis"),
+        "y recibe el texto de Luis"
+    );
+    // Ana elige el de Luis en la ventana
+    let ctx = Context::default();
+    let mut out = ctx.run_ui(RawInput::default(), |ui| {
+        let c = ui.ctx().clone();
+        ana.ventana_juntado(&c);
+    });
+    out.textures_delta.clear();
+    let c = j.conflictos[0].clone();
+    ana.p = ppto_core::fusion::usar_suyo(&ana.p, &c).unwrap();
+    assert_eq!(ana.p.conceptos[&mat].precio, dec!(81));
+    let _ = std::fs::remove_dir_all(&dir);
+}

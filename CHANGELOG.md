@@ -5,6 +5,9 @@ versionado [semántico](https://semver.org/lang/es/).
 
 ## [Sin publicar]
 
+### Añadido
+- **Trabajo en equipo en la misma obra** (carpeta de red): al guardar, si un compañero guardó después de que usted abriera, se juntan sus cambios con los suyos (fusión a tres bandas por campo, por línea del descompuesto y por medición). Lo que los dos cambiaron distinto se elige en la ventana «Cambios de compañeros juntados» («Usar el de …» / «Dejar el mío»); lo borrado por uno y cambiado por otro se conserva. Aviso cada minuto cuando otro guarda la obra abierta.
+
 ## [0.1.0-alpha.98] - 2026-12-25
 
 ### Cambiado

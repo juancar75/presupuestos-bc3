@@ -319,16 +319,40 @@ impl Aplicacion {
                 Some(id) => id,
                 None => a.crear_presupuesto(&self.p.nombre)?,
             };
+            // Si un compañero guardó mientras tanto, se juntan sus cambios
+            let juntado = if pedir_ruta {
+                None
+            } else {
+                self.juntar_con_companeros(&a, pid)?
+            };
             let etiqueta = a.siguiente_etiqueta(pid)?;
-            let rev = a.guardar_revision(pid, &etiqueta, &autor, &self.p)?;
-            a.guardar_datos_obra(rev, &self.datos_obra())?;
+            let (p, datos) = match &juntado {
+                Some((p, d, _)) => (p, d.clone()),
+                None => (&self.p, self.datos_obra()),
+            };
+            let rev = a.guardar_revision(pid, &etiqueta, &autor, p)?;
+            a.guardar_datos_obra(rev, &datos)?;
             for n in &self.notas_revision {
                 a.anotar(rev, &autor, "dificultad", n)?;
             }
-            Ok((pid, rev, etiqueta, a.listar_revisiones()?))
+            if let Some((_, _, j)) = &juntado {
+                a.anotar(
+                    rev,
+                    &autor,
+                    "juntar",
+                    &format!("con {}: {} conflictos", j.otro, j.conflictos.len()),
+                )?;
+            }
+            Ok((pid, rev, etiqueta, a.listar_revisiones()?, juntado))
         })();
         match r {
-            Ok((pid, rev, etiqueta, revs)) => {
+            Ok((pid, rev, etiqueta, revs, juntado)) => {
+                if let Some((p, datos, j)) = juntado {
+                    self.p = p;
+                    self.aplicar_datos_obra(&datos);
+                    self.recalcular();
+                    self.juntado = Some(j);
+                }
                 self.notas_revision.clear();
                 self.recientes.anotar_con(&ruta, Some(self.info_reciente()));
                 self.fichero = Some(ruta);
@@ -426,6 +450,7 @@ impl Aplicacion {
                 if t - a.1 >= 60.0 {
                     a.0.latir();
                     a.1 = t;
+                    self.vigilar_companeros();
                 }
             }
             (Some(f), _) => self.aviso_abierta = Some((ppto_db::bloqueo::Aviso::poner(f), t)),
@@ -455,8 +480,8 @@ impl Aplicacion {
                 ui.label(format!("desde hace {desde} min."));
                 ui.add_space(4.0);
                 ui.label(
-                    "Si los dos guardáis, cada uno crea su revisión y los cambios no se juntan. \
-                     Mejor que la cierre antes, o ábrala solo para consultar.",
+                    "Podéis trabajar los dos a la vez: al guardar, se juntan los cambios de cada uno. \
+                     Si tocáis lo mismo de forma distinta, el programa pregunta con cuál quedarse.",
                 );
                 ui.add_space(6.0);
                 ui.horizontal(|ui| {
